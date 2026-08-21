@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ArtifactWorkspace, NotesPanel } from "./components/ArtifactWorkspace.tsx";
 import { Chat } from "./components/Chat.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
@@ -11,6 +11,7 @@ export interface TextHighlight {
   readonly start: number;
   readonly end: number;
   readonly color: HighlightColor;
+  readonly noteIds: readonly string[];
 }
 
 export interface WorkspaceNote {
@@ -42,6 +43,9 @@ The electron transport chain uses the energy of those electrons to pump protons 
 
 Chemiosmosis explains how a proton gradient can drive ATP production. Together, the electron transport chain and chemiosmosis account for most of the ATP generated during aerobic cellular respiration.`;
 
+const SAMPLE_NOTE_ID = "sample-note";
+const SAMPLE_NOTE_QUOTE = "Cellular respiration is the series of metabolic reactions that cells use to convert the chemical energy stored in nutrients into adenosine triphosphate (ATP).";
+
 const INITIAL_PROJECTS: readonly PdfProject[] = [
   {
     id: "cellular-respiration",
@@ -49,12 +53,18 @@ const INITIAL_PROJECTS: readonly PdfProject[] = [
     fileName: "cellular-respiration.pdf",
     pageCount: 12,
     text: SAMPLE_TEXT,
-    highlights: [],
+    highlights: [{
+      id: "sample-highlight",
+      start: SAMPLE_TEXT.indexOf(SAMPLE_NOTE_QUOTE),
+      end: SAMPLE_TEXT.indexOf(SAMPLE_NOTE_QUOTE) + SAMPLE_NOTE_QUOTE.length,
+      color: "yellow",
+      noteIds: [SAMPLE_NOTE_ID]
+    }],
     notes: [
       {
-        id: "sample-note",
+        id: SAMPLE_NOTE_ID,
         action: "Summarize",
-        quote: "Cellular respiration is the series of metabolic reactions that cells use to convert the chemical energy stored in nutrients into adenosine triphosphate (ATP).",
+        quote: SAMPLE_NOTE_QUOTE,
         content: "Cells convert energy from nutrients into ATP through glycolysis, the citric acid cycle, and oxidative phosphorylation."
       }
     ]
@@ -78,10 +88,12 @@ export function App() {
   const [projects, setProjects] = useState<readonly PdfProject[]>(INITIAL_PROJECTS);
   const [activeProjectId, setActiveProjectId] = useState(INITIAL_PROJECTS[0]?.id ?? null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [chatOpen, setChatOpen] = useState(true);
-  const [notesOpen, setNotesOpen] = useState(true);
-  const [notesCompact, setNotesCompact] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [expandedNoteIds, setExpandedNoteIds] = useState<readonly string[]>([]);
+  const [revealedNoteIds, setRevealedNoteIds] = useState<readonly string[]>([]);
   const [projectLimitMessage, setProjectLimitMessage] = useState<string>();
+  const workspaceBeforeSidebar = useRef({ chatOpen: true, notesOpen: true });
 
   const activeProject = useMemo(
     () => projects.find((project) => project.id === activeProjectId),
@@ -125,6 +137,61 @@ export function App() {
     setProjects((current) => current.map((project) => project.id === projectId ? update(project) : project));
   };
 
+  /** Opens and expands notes associated with a clicked PDF highlight. */
+  const openAssociatedNotes = (noteIds: readonly string[]) => {
+    if (noteIds.length === 0) {
+      return;
+    }
+
+    setNotesOpen(true);
+    setExpandedNoteIds((current) => [...new Set([...current, ...noteIds])]);
+    setRevealedNoteIds([...noteIds]);
+  };
+
+  /** Toggles one note without changing the presentation of neighboring notes. */
+  const toggleNote = (noteId: string) => {
+    setExpandedNoteIds((current) => current.includes(noteId)
+      ? current.filter((id) => id !== noteId)
+      : [...current, noteId]);
+  };
+
+  /** Removes a note and deletes its highlight when no other note shares it. */
+  const deleteNote = (noteId: string) => {
+    if (activeProject === undefined) {
+      return;
+    }
+
+    updateProject(activeProject.id, (project) => ({
+      ...project,
+      notes: project.notes.filter((note) => note.id !== noteId),
+      highlights: project.highlights.flatMap((highlight) => {
+        if (!highlight.noteIds.includes(noteId)) {
+          return [highlight];
+        }
+
+        const noteIds = highlight.noteIds.filter((id) => id !== noteId);
+        return noteIds.length === 0 ? [] : [{ ...highlight, noteIds }];
+      })
+    }));
+    setExpandedNoteIds((current) => current.filter((id) => id !== noteId));
+    setRevealedNoteIds((current) => current.filter((id) => id !== noteId));
+  };
+
+  /** Toggles the sidebar while preserving and restoring the workspace panel state. */
+  const toggleSidebar = () => {
+    if (sidebarOpen) {
+      setSidebarOpen(false);
+      setChatOpen(workspaceBeforeSidebar.current.chatOpen);
+      setNotesOpen(workspaceBeforeSidebar.current.notesOpen);
+      return;
+    }
+
+    workspaceBeforeSidebar.current = { chatOpen, notesOpen };
+    setSidebarOpen(true);
+    setChatOpen(false);
+    setNotesOpen(false);
+  };
+
   return (
     <div className={`app-shell ${sidebarOpen ? "sidebar-is-open" : ""}`}>
       {sidebarOpen && (
@@ -132,7 +199,7 @@ export function App() {
           projects={projects}
           activeProjectId={activeProjectId}
           limitMessage={projectLimitMessage}
-          onClose={() => setSidebarOpen(false)}
+          onClose={toggleSidebar}
           onCreateProject={createProject}
           onDeleteProject={deleteProject}
           onSelectProject={(projectId) => {
@@ -143,28 +210,22 @@ export function App() {
       )}
 
       <section className="app-content">
-        <header className="app-toolbar">
-          <button
-            className="icon-button"
-            type="button"
-            aria-label={sidebarOpen ? "Close project sidebar" : "Open project sidebar"}
-            aria-expanded={sidebarOpen}
-            onClick={() => setSidebarOpen((open) => !open)}
-          >
-            <span className="hamburger" aria-hidden="true"><i /><i /><i /></span>
-          </button>
+        <button
+          className="icon-button floating-sidebar-toggle"
+          type="button"
+          aria-label={sidebarOpen ? "Close project sidebar" : "Open project sidebar"}
+          aria-expanded={sidebarOpen}
+          onClick={toggleSidebar}
+        >
+          <span className="hamburger" aria-hidden="true"><i /><i /><i /></span>
+        </button>
 
+        <header className="workspace-header">
           <div className="min-w-0">
-            <p className="toolbar-kicker">Study workspace</p>
-            <h1 className="truncate text-base font-semibold text-[#1F2937]">
-              {activeProject?.title ?? "No project selected"}
-            </h1>
+            <p className="panel-eyebrow">{activeProject?.fileName === undefined ? "Project" : "Reading"}</p>
+            <h1 className="truncate">{activeProject?.fileName ?? activeProject?.title ?? "No project selected"}</h1>
           </div>
-
-          <div className="ml-auto flex items-center gap-2 text-sm text-[#52606D]">
-            <span className="status-dot" aria-hidden="true" />
-            <span className="max-sm:hidden">Saved for this session</span>
-          </div>
+          {activeProject?.pageCount !== undefined && <span>{activeProject.pageCount} pages</span>}
         </header>
 
         <div
@@ -190,6 +251,7 @@ export function App() {
           <ArtifactWorkspace
             project={activeProject}
             onCreateProject={createProject}
+            onOpenNotes={openAssociatedNotes}
             onUpdateProject={updateProject}
           />
 
@@ -208,18 +270,11 @@ export function App() {
             ? (
                 <NotesPanel
                   project={activeProject}
-                  compact={notesCompact}
-                  onToggleCompact={() => setNotesCompact((compact) => !compact)}
+                  expandedNoteIds={expandedNoteIds}
+                  revealedNoteIds={revealedNoteIds}
                   onClose={() => setNotesOpen(false)}
-                  onDeleteNote={(noteId) => {
-                    if (activeProject === undefined) {
-                      return;
-                    }
-                    updateProject(activeProject.id, (project) => ({
-                      ...project,
-                      notes: project.notes.filter((note) => note.id !== noteId)
-                    }));
-                  }}
+                  onDeleteNote={deleteNote}
+                  onToggleNote={toggleNote}
                 />
               )
             : !chatOpen && <div className="workspace-spacer workspace-spacer-right" aria-hidden="true" />}

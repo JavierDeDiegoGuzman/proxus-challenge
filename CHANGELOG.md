@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0 - 2026-08-21
+
+### Changed
+
+- Simplified the workspace chrome and made each PDF note independently expandable.
+- Linked notes to their highlighted text for direct navigation and synchronized deletion.
+- Added a shared document header and visually separated project navigation from the study workspace.
+- Made PDF selection counts live and preserved panel visibility across sidebar use.
+
+### Fixed
+
+- Prevented the Notes panel control from covering the PDF scrollbar.
+
 ## 1.0.0 - 2026-08-21
 
 ### Added

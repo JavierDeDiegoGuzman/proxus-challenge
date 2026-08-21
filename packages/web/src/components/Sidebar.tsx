@@ -24,10 +24,7 @@ export function Sidebar({
     <aside className="project-sidebar">
       <div className="sidebar-brand">
         <div className="brand-mark" aria-hidden="true">P</div>
-        <div>
-          <strong className="block text-[#1F2937]">Proxus</strong>
-          <span className="text-sm text-[#52606D]">Learning workspace</span>
-        </div>
+        <strong className="block text-[#1F2937]">Proxus</strong>
         <button className="sidebar-close" type="button" aria-label="Close project sidebar" onClick={onClose}>×</button>
       </div>
 
@@ -40,47 +37,47 @@ export function Sidebar({
         <p className="limit-message" role="alert">{limitMessage}</p>
       )}
 
-      <div className="sidebar-section-heading">
-        <h2>Your projects</h2>
-        <span>{projects.length}/10</span>
-      </div>
+      <section className="project-list-region">
+        <div className="sidebar-section-heading">
+          <h2>Your projects</h2>
+          <span>{projects.length}/10</span>
+        </div>
 
-      <nav className="project-list" aria-label="Projects">
-        {projects.length === 0
-          ? <p className="empty-list">Create a project to begin studying.</p>
-          : projects.map((project) => (
-              <div
-                className={`project-card ${activeProjectId === project.id ? "is-active" : ""}`}
-                key={project.id}
-              >
-                <button
-                  className="project-card-main"
-                  type="button"
-                  onClick={() => onSelectProject(project.id)}
+        <nav className="project-list" aria-label="Projects">
+          {projects.length === 0
+            ? <p className="empty-list">Create a project to begin studying.</p>
+            : projects.map((project) => (
+                <div
+                  className={`project-card ${activeProjectId === project.id ? "is-active" : ""}`}
+                  key={project.id}
                 >
-                  <span className="project-file-icon" aria-hidden="true">PDF</span>
-                  <span className="min-w-0">
-                    <strong>{project.title}</strong>
-                    <small>
-                      {project.fileName === undefined
-                        ? "Waiting for PDF"
-                        : `${project.pageCount ?? 0} pages · ${project.notes.length} notes`}
-                    </small>
-                  </span>
-                </button>
-                <button
-                  className="delete-project-button"
-                  type="button"
-                  aria-label={`Delete ${project.title}`}
-                  onClick={() => onDeleteProject(project.id)}
-                >
-                  <TrashIcon />
-                </button>
-              </div>
-            ))}
-      </nav>
-
-      <p className="sidebar-footnote">Projects are stored for this browser session.</p>
+                  <button
+                    className="project-card-main"
+                    type="button"
+                    onClick={() => onSelectProject(project.id)}
+                  >
+                    <span className="project-file-icon" aria-hidden="true">PDF</span>
+                    <span className="min-w-0">
+                      <strong>{project.title}</strong>
+                      <small>
+                        {project.fileName === undefined
+                          ? "Waiting for PDF"
+                          : `${project.pageCount ?? 0} pages · ${project.notes.length} notes`}
+                      </small>
+                    </span>
+                  </button>
+                  <button
+                    className="delete-project-button"
+                    type="button"
+                    aria-label={`Delete ${project.title}`}
+                    onClick={() => onDeleteProject(project.id)}
+                  >
+                    <TrashIcon />
+                  </button>
+                </div>
+              ))}
+        </nav>
+      </section>
     </aside>
   );
 }

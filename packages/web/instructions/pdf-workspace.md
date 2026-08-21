@@ -1,0 +1,163 @@
+# PDF Workspace
+
+## Projects Sidebar
+
+The application has a collapsible sidebar on the left.
+
+* The sidebar is opened and closed using a floating hamburger button with three horizontal bars. The workspace does not have a global toolbar.
+* At the top of the sidebar, show a `New project` button.
+* Below it, show the existing projects as cards.
+* Display the project list on the secondary soft background `#EAF0F6` so it is visually distinct from the study workspace.
+* Do not display a subtitle below the Proxus name or a session-storage footnote.
+* A maximum of 10 projects can exist.
+* If the user tries to create another project when 10 already exist, show a message indicating that 10 projects already exist and that one must be deleted before creating another.
+
+## Initial Workspace
+
+Before a PDF has been uploaded to the active project:
+
+* The main workspace must prominently display a PDF upload area.
+* It must support the typical file drop/upload interaction.
+* The upload area must be titled `Upload PDF`.
+
+## Workspace After Uploading a PDF
+
+Once a PDF has been uploaded, the area to the right of the project sidebar is divided into three panels:
+
+`Chat | PDF | Notes`
+
+The default desktop proportion is:
+
+`1 : 2 : 1`
+
+The layout must be fully responsive.
+
+The workspace has a shared header spanning Chat, PDF, and Notes. It displays `Reading`, the active PDF filename, and its page count. All three panels begin below this header.
+
+## PDF Panel
+
+The PDF content occupies the central panel.
+
+* Display the text extracted from the uploaded PDF.
+* The text is read-only.
+* The text must remain selectable, similarly to an e-reader such as Kindle.
+* A user may select a maximum of 100 words at once.
+* The selected-word counter must react immediately to the browser selection and return to `0 words selected` when the selection is cleared or focus moves outside the PDF text.
+
+When text is selected:
+
+* Allow the user to highlight it.
+* Provide a palette with four basic fluorescent colors.
+* Allow the user to create a note associated with the selected text.
+* More than one note may exist for the same word or selected text.
+
+The note creation interface must provide these three actions:
+
+* `Summarize`
+* `Expand`
+* `Simplify`
+
+The result of these actions will eventually come from the backend.
+
+Until that backend functionality exists, use dummy data.
+
+## Notes Panel
+
+The Notes panel is displayed to the right of the PDF.
+
+Notes must appear as items similar to PDF comments.
+
+Each note contains:
+
+* A title representing the selected action: `Summarize`, `Expand`, or `Simplify`.
+* Content containing the result returned by the backend.
+* A delete action represented by a trash icon at the top of the note item.
+
+Until the backend is available, use dummy content.
+
+Each note can be expanded or collapsed independently.
+
+Each note is associated with its highlighted PDF text:
+
+* Clicking an associated highlight opens the Notes panel, expands its notes, and brings the first associated note into view.
+* Deleting a note removes its association from the highlight.
+* If no other note shares that highlight, deleting the note also removes the highlight.
+* If several notes share exactly the same highlighted text, the highlight remains until its final associated note is deleted.
+
+## Chat Panel
+
+The Chat panel is displayed to the left of the PDF.
+
+* The chat allows the user to ask questions about the project's PDF.
+* Backend restrictions are handled by the backend.
+* Use a minimal visual style similar to ChatGPT.
+* Use dummy messages until the backend functionality is available.
+* The panel header is titled only `Chat`, without subtitles or demo labels.
+
+## Collapsible Panels
+
+Both Chat and Notes are collapsible.
+
+Each panel must have a centrally positioned control that allows it to be opened or closed.
+
+The Notes collapse control must remain fully inside the Notes panel and must not overlap the PDF scrollbar.
+
+When both side panels are hidden, their reopen controls stay at the outer edges of the workspace: Chat beside the sidebar or left viewport edge, and Notes at the right viewport edge.
+
+Opening the project sidebar stores the current Chat and Notes visibility, then closes both panels. Closing the sidebar restores that stored visibility. Since the sidebar is initially open, both panels begin closed and restore the default visible state when it is first closed.
+
+The workspace layout depends on which panels are visible.
+
+### Chat and Notes visible
+
+Use:
+
+`1 : 2 : 1`
+
+```text
+| Chat |      PDF      | Notes |
+|  1   |       2       |   1   |
+```
+
+### Chat hidden, Notes visible
+
+The PDF and Notes split the available workspace equally:
+
+`1 : 1`
+
+```text
+|       PDF       |      Notes      |
+|        1        |        1        |
+```
+
+### Chat visible, Notes hidden
+
+The Chat and PDF split the available workspace equally:
+
+`1 : 1`
+
+```text
+|      Chat       |       PDF       |
+|        1        |        1        |
+```
+
+### Chat and Notes hidden
+
+The PDF returns to the central position and occupies its original central proportion.
+
+Keep the equivalent of the original:
+
+`1 : 2 : 1`
+
+with the side areas empty.
+
+```text
+| Empty |        PDF        | Empty |
+|   1   |         2         |   1   |
+```
+
+## Responsive Behavior
+
+The complete workspace must be fully responsive.
+
+The sidebar, Chat panel, PDF panel, Notes panel, and all panel visibility states must adapt correctly to the available screen size without breaking the defined workspace behavior.

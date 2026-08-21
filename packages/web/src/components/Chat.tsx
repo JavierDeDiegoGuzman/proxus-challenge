@@ -42,11 +42,7 @@ export function Chat({ project, onClose }: ChatProps) {
       </button>
 
       <header className="panel-header">
-        <div>
-          <p className="panel-eyebrow">Ask the material</p>
-          <h2>Chat</h2>
-        </div>
-        <span className="demo-badge">Demo</span>
+        <h2>Chat</h2>
       </header>
 
       <div className="chat-messages" aria-live="polite">
@@ -107,5 +103,5 @@ function dummyReply(project: PdfProject, question: string): string {
     return "Upload a PDF first so I can answer from the project material.";
   }
 
-  return `Demo response: “${question}” relates to the main ideas in ${project.title}. A connected backend will ground this answer in the selected passages.`;
+  return `“${question}” relates to the main ideas in ${project.title}. A connected backend will ground this answer in the selected passages.`;
 }

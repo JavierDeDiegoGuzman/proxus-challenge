@@ -16,6 +16,7 @@ GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 interface ArtifactWorkspaceProps {
   readonly project: PdfProject | undefined;
   readonly onCreateProject: () => void;
+  readonly onOpenNotes: (noteIds: readonly string[]) => void;
   readonly onUpdateProject: (projectId: string, update: (project: PdfProject) => PdfProject) => void;
 }
 
@@ -29,15 +30,17 @@ interface SelectedPassage {
 interface TextSegment {
   readonly start: number;
   readonly end: number;
-  readonly color?: HighlightColor;
+  readonly color: HighlightColor | undefined;
+  readonly noteIds: readonly string[];
 }
 
 interface NotesPanelProps {
   readonly project: PdfProject | undefined;
-  readonly compact: boolean;
-  readonly onToggleCompact: () => void;
+  readonly expandedNoteIds: readonly string[];
+  readonly revealedNoteIds: readonly string[];
   readonly onClose: () => void;
   readonly onDeleteNote: (noteId: string) => void;
+  readonly onToggleNote: (noteId: string) => void;
 }
 
 const HIGHLIGHT_COLORS: ReadonlyArray<{ readonly name: HighlightColor; readonly value: string }> = [
@@ -48,7 +51,12 @@ const HIGHLIGHT_COLORS: ReadonlyArray<{ readonly name: HighlightColor; readonly 
 ];
 
 /** Displays either the PDF upload state or the selectable extracted document. */
-export function ArtifactWorkspace({ project, onCreateProject, onUpdateProject }: ArtifactWorkspaceProps) {
+export function ArtifactWorkspace({
+  project,
+  onCreateProject,
+  onOpenNotes,
+  onUpdateProject
+}: ArtifactWorkspaceProps) {
   const [selectedPassage, setSelectedPassage] = useState<SelectedPassage>();
   const [selectionError, setSelectionError] = useState<string>();
   const [uploadError, setUploadError] = useState<string>();
@@ -104,17 +112,23 @@ export function ArtifactWorkspace({ project, onCreateProject, onUpdateProject }:
     const nativeSelection = window.getSelection();
     const container = documentRef.current;
     if (nativeSelection === null || nativeSelection.rangeCount === 0 || container === null) {
+      setSelectedPassage(undefined);
+      setSelectionError(undefined);
       return;
     }
 
     const range = nativeSelection.getRangeAt(0);
     if (range.collapsed || !container.contains(range.commonAncestorContainer)) {
+      setSelectedPassage(undefined);
+      setSelectionError(undefined);
       return;
     }
 
     const rawText = range.toString();
     const text = rawText.trim();
     if (text.length === 0) {
+      setSelectedPassage(undefined);
+      setSelectionError(undefined);
       return;
     }
 
@@ -135,7 +149,12 @@ export function ArtifactWorkspace({ project, onCreateProject, onUpdateProject }:
     setSelectedPassage({ start, end: start + text.length, text, wordCount });
   };
 
-  /** Applies a highlight, replacing an older highlight only where ranges overlap. */
+  useEffect(() => {
+    document.addEventListener("selectionchange", captureSelection);
+    return () => document.removeEventListener("selectionchange", captureSelection);
+  }, [project?.id]);
+
+  /** Applies a highlight and recolors an exact existing range without losing note links. */
   const highlightSelection = (color: HighlightColor) => {
     if (project === undefined || selectedPassage === undefined) {
       return;
@@ -145,18 +164,20 @@ export function ArtifactWorkspace({ project, onCreateProject, onUpdateProject }:
       id: crypto.randomUUID(),
       start: selectedPassage.start,
       end: selectedPassage.end,
-      color
+      color,
+      noteIds: []
     };
     onUpdateProject(project.id, (current) => ({
       ...current,
-      highlights: [
-        ...current.highlights.filter((item) => item.end <= highlight.start || item.start >= highlight.end),
-        highlight
-      ]
+      highlights: current.highlights.some((item) => item.start === highlight.start && item.end === highlight.end)
+        ? current.highlights.map((item) => item.start === highlight.start && item.end === highlight.end
+            ? { ...item, color }
+            : item)
+        : [...current.highlights, highlight]
     }));
   };
 
-  /** Creates a note for the captured passage using the requested demo action. */
+  /** Creates a note and links it to a highlight for the captured passage. */
   const createNote = (action: NoteAction) => {
     if (project === undefined || selectedPassage === undefined) {
       return;
@@ -168,7 +189,25 @@ export function ArtifactWorkspace({ project, onCreateProject, onUpdateProject }:
       quote: selectedPassage.text,
       content: dummyActionResult(action, selectedPassage.text)
     };
-    onUpdateProject(project.id, (current) => ({ ...current, notes: [...current.notes, note] }));
+    onUpdateProject(project.id, (current) => {
+      const matchingHighlight = current.highlights.find((highlight) =>
+        highlight.start === selectedPassage.start && highlight.end === selectedPassage.end
+      );
+      const highlights = matchingHighlight === undefined
+        ? [...current.highlights, {
+            id: crypto.randomUUID(),
+            start: selectedPassage.start,
+            end: selectedPassage.end,
+            color: "yellow" as const,
+            noteIds: [note.id]
+          }]
+        : current.highlights.map((highlight) => highlight.id === matchingHighlight.id
+            ? { ...highlight, noteIds: [...highlight.noteIds, note.id] }
+            : highlight);
+
+      return { ...current, highlights, notes: [...current.notes, note] };
+    });
+    onOpenNotes([note.id]);
   };
 
   if (project === undefined) {
@@ -228,22 +267,16 @@ export function ArtifactWorkspace({ project, onCreateProject, onUpdateProject }:
 
   return (
     <main className="pdf-panel">
-      <header className="pdf-header">
-        <div className="min-w-0">
-          <p className="panel-eyebrow">Reading</p>
-          <h2 className="truncate">{project.fileName}</h2>
-        </div>
-        <span>{project.pageCount} pages</span>
-      </header>
-
       <div className="selection-status" aria-live="polite">
         {selectionError !== undefined
           ? <p className="selection-error">{selectionError}</p>
-          : selectedPassage === undefined
-            ? <p>Select up to 100 words to highlight or create a note.</p>
-            : (
-                <div className="selection-toolbar">
-                  <span><strong>{selectedPassage.wordCount}</strong> words selected</span>
+          : (
+              <div className="selection-toolbar">
+                <span>
+                  <strong>{selectedPassage?.wordCount ?? 0}</strong> {selectedPassage?.wordCount === 1 ? "word" : "words"} selected
+                </span>
+                {selectedPassage !== undefined && (
+                  <>
                   <div className="highlight-palette" aria-label="Highlight colors">
                     {HIGHLIGHT_COLORS.map((color) => (
                       <button
@@ -252,22 +285,32 @@ export function ArtifactWorkspace({ project, onCreateProject, onUpdateProject }:
                         aria-label={`Highlight ${color.name}`}
                         title={`Highlight ${color.name}`}
                         style={{ backgroundColor: color.value }}
+                        onPointerDown={(event) => event.preventDefault()}
                         onClick={() => highlightSelection(color.name)}
                       />
                     ))}
                   </div>
                   <div className="note-actions">
                     {(["Summarize", "Expand", "Simplify"] as const).map((action) => (
-                      <button key={action} type="button" onClick={() => createNote(action)}>{action}</button>
+                      <button
+                        key={action}
+                        type="button"
+                        onPointerDown={(event) => event.preventDefault()}
+                        onClick={() => createNote(action)}
+                      >
+                        {action}
+                      </button>
                     ))}
                   </div>
-                </div>
-              )}
+                  </>
+                )}
+              </div>
+            )}
       </div>
 
       <div className="document-scroll">
         <article className="document-page" aria-label="Extracted PDF text">
-          <div ref={documentRef} className="document-text" onMouseUp={captureSelection} onKeyUp={captureSelection}>
+          <div ref={documentRef} className="document-text">
             {buildTextSegments(project.text, project.highlights).map((segment) => {
               const content = project.text?.slice(segment.start, segment.end);
               return segment.color === undefined
@@ -275,7 +318,17 @@ export function ArtifactWorkspace({ project, onCreateProject, onUpdateProject }:
                 : (
                     <mark
                       key={`${segment.start}-${segment.end}`}
-                      className={`highlight-${segment.color}`}
+                      className={`highlight-${segment.color} ${segment.noteIds.length > 0 ? "has-notes" : ""}`}
+                      role={segment.noteIds.length > 0 ? "button" : undefined}
+                      tabIndex={segment.noteIds.length > 0 ? 0 : undefined}
+                      aria-label={segment.noteIds.length > 0 ? `Open ${segment.noteIds.length} associated note${segment.noteIds.length === 1 ? "" : "s"}` : undefined}
+                      onClick={() => onOpenNotes(segment.noteIds)}
+                      onKeyDown={(event) => {
+                        if (segment.noteIds.length > 0 && (event.key === "Enter" || event.key === " ")) {
+                          event.preventDefault();
+                          onOpenNotes(segment.noteIds);
+                        }
+                      }}
                     >
                       {content}
                     </mark>
@@ -289,24 +342,32 @@ export function ArtifactWorkspace({ project, onCreateProject, onUpdateProject }:
   );
 }
 
-/** Displays generated notes in full comment cards or a condensed list. */
-export function NotesPanel({ project, compact, onToggleCompact, onClose, onDeleteNote }: NotesPanelProps) {
+/** Displays notes that can each be expanded or collapsed independently. */
+export function NotesPanel({
+  project,
+  expandedNoteIds,
+  revealedNoteIds,
+  onClose,
+  onDeleteNote,
+  onToggleNote
+}: NotesPanelProps) {
   const notes = project?.notes ?? [];
 
+  useEffect(() => {
+    const focusedNoteId = revealedNoteIds[0];
+    if (focusedNoteId !== undefined) {
+      document.getElementById(`note-${focusedNoteId}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [revealedNoteIds]);
+
   return (
-    <aside className={`side-panel notes-panel ${compact ? "is-compact" : ""}`} aria-label="PDF notes">
+    <aside className="side-panel notes-panel" aria-label="PDF notes">
       <button className="panel-collapse panel-collapse-left" type="button" aria-label="Close notes panel" onClick={onClose}>
         <span aria-hidden="true">›</span>
       </button>
 
       <header className="panel-header">
-        <div>
-          <p className="panel-eyebrow">Study comments</p>
-          <h2>Notes <span>{notes.length}</span></h2>
-        </div>
-        <button className="mode-button" type="button" onClick={onToggleCompact}>
-          {compact ? "Expanded" : "Compact"}
-        </button>
+        <h2>Notes <span>{notes.length}</span></h2>
       </header>
 
       <div className="notes-list">
@@ -318,19 +379,34 @@ export function NotesPanel({ project, compact, onToggleCompact, onClose, onDelet
                 <p>Select text in the PDF and choose an action.</p>
               </div>
             )
-          : notes.map((note, index) => (
-              <article className="note-card" key={note.id}>
-                <header>
-                  <span className="note-number">{String(index + 1).padStart(2, "0")}</span>
-                  <h3>{note.action}</h3>
-                  <button type="button" aria-label={`Delete ${note.action} note`} onClick={() => onDeleteNote(note.id)}>
-                    <TrashIcon />
-                  </button>
-                </header>
-                {!compact && <blockquote>“{note.quote}”</blockquote>}
-                <p>{note.content}</p>
-              </article>
-            ))}
+          : notes.map((note, index) => {
+              const expanded = expandedNoteIds.includes(note.id);
+              return (
+                <article className={`note-card ${revealedNoteIds.includes(note.id) ? "is-revealed" : ""}`} id={`note-${note.id}`} key={note.id}>
+                  <header>
+                    <span className="note-number">{String(index + 1).padStart(2, "0")}</span>
+                    <button
+                      className="note-toggle"
+                      type="button"
+                      aria-expanded={expanded}
+                      onClick={() => onToggleNote(note.id)}
+                    >
+                      <span>{note.action}</span>
+                      <ChevronIcon expanded={expanded} />
+                    </button>
+                    <button className="delete-note-button" type="button" aria-label={`Delete ${note.action} note`} onClick={() => onDeleteNote(note.id)}>
+                      <TrashIcon />
+                    </button>
+                  </header>
+                  {expanded && (
+                    <div className="note-body">
+                      <blockquote>“{note.quote}”</blockquote>
+                      <p>{note.content}</p>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
       </div>
     </aside>
   );
@@ -361,24 +437,24 @@ async function extractPdfText(file: File): Promise<{ readonly text: string; read
   }
 }
 
-/** Converts stored non-overlapping highlights into renderable text segments. */
+/** Splits document text at highlight boundaries and merges overlapping note associations. */
 function buildTextSegments(text: string, highlights: readonly TextHighlight[]): readonly TextSegment[] {
-  const segments: TextSegment[] = [];
-  let cursor = 0;
+  const boundaries = [...new Set([
+    0,
+    text.length,
+    ...highlights.flatMap((highlight) => [highlight.start, highlight.end])
+  ])].sort((left, right) => left - right);
 
-  for (const highlight of [...highlights].sort((left, right) => left.start - right.start)) {
-    if (cursor < highlight.start) {
-      segments.push({ start: cursor, end: highlight.start });
-    }
-    segments.push({ start: highlight.start, end: highlight.end, color: highlight.color });
-    cursor = highlight.end;
-  }
-
-  if (cursor < text.length) {
-    segments.push({ start: cursor, end: text.length });
-  }
-
-  return segments;
+  return boundaries.slice(0, -1).map((start, index) => {
+    const end = boundaries[index + 1] ?? text.length;
+    const activeHighlights = highlights.filter((highlight) => highlight.start <= start && highlight.end >= end);
+    return {
+      start,
+      end,
+      color: activeHighlights.at(-1)?.color,
+      noteIds: [...new Set(activeHighlights.flatMap((highlight) => highlight.noteIds))]
+    };
+  });
 }
 
 /** Produces temporary copy for note actions until backend generation is connected. */
@@ -400,6 +476,15 @@ function TrashIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
       <path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13M10 11v5m4-5v5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Renders the expansion state indicator for an individual note. */
+function ChevronIcon({ expanded }: { readonly expanded: boolean }) {
+  return (
+    <svg className={expanded ? "is-expanded" : ""} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="m8 10 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

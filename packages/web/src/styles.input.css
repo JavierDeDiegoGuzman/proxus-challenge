@@ -63,25 +63,13 @@
   }
 
   .app-content {
+    position: relative;
     display: grid;
     min-width: 0;
     min-height: 0;
-    grid-template-rows: 4rem minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
-  .app-toolbar {
-    z-index: 20;
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    gap: 0.875rem;
-    border-bottom: 1px solid #dbe5e3;
-    background: rgb(255 255 255 / 92%);
-    padding: 0 1.25rem;
-    backdrop-filter: blur(12px);
-  }
-
-  .toolbar-kicker,
   .panel-eyebrow {
     margin: 0 0 0.1rem;
     color: #2f6f73;
@@ -110,6 +98,14 @@
     background: #f7faf9;
   }
 
+  .floating-sidebar-toggle {
+    position: absolute;
+    z-index: 25;
+    top: 1rem;
+    left: 1rem;
+    box-shadow: 0 5px 18px rgb(31 41 55 / 12%);
+  }
+
   .hamburger {
     display: grid;
     width: 1rem;
@@ -123,19 +119,11 @@
     background: currentColor;
   }
 
-  .status-dot {
-    width: 0.5rem;
-    height: 0.5rem;
-    border: 2px solid #c7dedc;
-    border-radius: 999px;
-    background: #2f6f73;
-  }
-
   .project-sidebar {
     z-index: 30;
-    display: grid;
+    display: flex;
     min-height: 0;
-    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    flex-direction: column;
     border-right: 1px solid #dbe5e3;
     background: #fff;
     padding: 1.25rem 1rem 1rem;
@@ -251,6 +239,18 @@
     font-size: 0.73rem;
   }
 
+  .project-list-region {
+    display: grid;
+    min-height: 0;
+    flex: 1;
+    grid-template-rows: auto minmax(0, 1fr);
+    margin: 0.25rem -0.35rem -0.35rem;
+    border: 1px solid #d9e3ed;
+    border-radius: 1rem;
+    background: #eaf0f6;
+    padding: 0.35rem;
+  }
+
   .project-list {
     display: flex;
     min-height: 0;
@@ -326,7 +326,7 @@
   }
 
   .delete-project-button,
-  .note-card header button {
+  .delete-note-button {
     display: grid;
     width: 2rem;
     height: 2rem;
@@ -343,19 +343,18 @@
   }
 
   .delete-project-button:hover,
-  .note-card header button:hover {
+  .delete-note-button:hover {
     background: #f8e9e9;
     color: #8a3030;
   }
 
   .delete-project-button svg,
-  .note-card header button svg {
+  .delete-note-button svg {
     width: 1rem;
     height: 1rem;
   }
 
-  .empty-list,
-  .sidebar-footnote {
+  .empty-list {
     color: #6b7785;
     font-size: 0.75rem;
     line-height: 1.5;
@@ -363,12 +362,6 @@
 
   .empty-list {
     margin: 0.5rem;
-  }
-
-  .sidebar-footnote {
-    margin: 1rem 0.35rem 0;
-    border-top: 1px solid #e5ecea;
-    padding-top: 0.8rem;
   }
 
   .workspace-grid {
@@ -416,7 +409,7 @@
   }
 
   .panel-header,
-  .pdf-header {
+  .workspace-header {
     display: flex;
     min-height: 4.6rem;
     align-items: center;
@@ -426,8 +419,12 @@
     padding: 0.9rem 1.15rem;
   }
 
+  .workspace-header {
+    padding-left: 4.5rem;
+  }
+
   .panel-header h2,
-  .pdf-header h2 {
+  .workspace-header h1 {
     margin: 0;
     color: #1f2937;
     font-size: 1.08rem;
@@ -441,8 +438,7 @@
     font-weight: 600;
   }
 
-  .demo-badge,
-  .pdf-header > span {
+  .workspace-header > span {
     border-radius: 999px;
     background: #eaf0f6;
     padding: 0.28rem 0.55rem;
@@ -478,8 +474,8 @@
   }
 
   .panel-collapse-left {
-    left: -0.9rem;
-    border-radius: 0.65rem 0 0 0.65rem;
+    left: 0.35rem;
+    border-radius: 0.65rem;
   }
 
   .panel-reopen {
@@ -496,14 +492,6 @@
   .panel-reopen-right {
     right: 0;
     border-radius: 0.65rem 0 0 0.65rem;
-  }
-
-  .workspace-grid[data-chat="closed"][data-notes="closed"] .panel-reopen-left {
-    left: 25%;
-  }
-
-  .workspace-grid[data-chat="closed"][data-notes="closed"] .panel-reopen-right {
-    right: 25%;
   }
 
   .panel-collapse:hover,
@@ -606,13 +594,14 @@
     display: grid;
     min-width: 0;
     min-height: 0;
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
     background: #f3f7f6;
   }
 
-  .pdf-header {
+  .workspace-header {
     background: #fff;
     padding-inline: 1.5rem;
+    padding-left: 4.5rem;
   }
 
   .selection-status {
@@ -662,8 +651,7 @@
     border-radius: 999px;
   }
 
-  .note-actions button,
-  .mode-button {
+  .note-actions button {
     cursor: pointer;
     border: 1px solid #bfcfcd;
     border-radius: 0.5rem;
@@ -678,8 +666,7 @@
     padding: 0 0.55rem;
   }
 
-  .note-actions button:hover,
-  .mode-button:hover {
+  .note-actions button:hover {
     border-color: #2f6f73;
     background: #e8f2f1;
   }
@@ -735,6 +722,19 @@
 
   .document-text mark.highlight-blue {
     background: #a7e8f2;
+  }
+
+  .document-text mark.has-notes {
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: #2f6f73;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.18em;
+  }
+
+  .document-text mark.has-notes:focus-visible {
+    outline: 2px solid #2f6f73;
+    outline-offset: 2px;
   }
 
   .document-footer {
@@ -866,11 +866,6 @@
     margin: 1rem 0 0;
   }
 
-  .mode-button {
-    min-height: 1.9rem;
-    padding: 0 0.6rem;
-  }
-
   .notes-list {
     display: flex;
     min-height: 0;
@@ -886,6 +881,10 @@
     background: #fff;
     padding: 0.85rem;
     box-shadow: 0 5px 16px rgb(44 62 67 / 5%);
+  }
+
+  .note-card.is-revealed {
+    border-color: #7fa8a5;
   }
 
   .note-card header {
@@ -907,10 +906,31 @@
     font-weight: 750;
   }
 
-  .note-card h3 {
-    margin: 0;
+  .note-toggle {
+    display: flex;
+    min-width: 0;
+    cursor: pointer;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    border: 0;
+    background: transparent;
+    padding: 0.25rem;
     color: #27333e;
     font-size: 0.82rem;
+    font-weight: 700;
+    text-align: left;
+  }
+
+  .note-toggle svg {
+    width: 1rem;
+    height: 1rem;
+    flex: none;
+    transition: transform 160ms ease;
+  }
+
+  .note-toggle svg.is-expanded {
+    transform: rotate(180deg);
   }
 
   .note-card blockquote {
@@ -925,26 +945,11 @@
     line-height: 1.5;
   }
 
-  .note-card > p {
+  .note-body > p {
     margin: 0.6rem 0 0;
     color: #3f4e5a;
     font-size: 0.76rem;
     line-height: 1.55;
-  }
-
-  .notes-panel.is-compact .notes-list {
-    gap: 0.4rem;
-  }
-
-  .notes-panel.is-compact .note-card {
-    padding: 0.65rem;
-    box-shadow: none;
-  }
-
-  .notes-panel.is-compact .note-card > p {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .notes-empty {
@@ -1050,14 +1055,18 @@
 }
 
 @media (max-width: 640px) {
-  .app-toolbar {
-    padding: 0 0.75rem;
-  }
-
-  .pdf-header,
+  .workspace-header,
   .panel-header {
     min-height: 4.2rem;
+  }
+
+  .panel-header {
     padding-inline: 1rem;
+  }
+
+  .workspace-header {
+    padding-right: 1rem;
+    padding-left: 4.5rem;
   }
 
   .selection-toolbar {
