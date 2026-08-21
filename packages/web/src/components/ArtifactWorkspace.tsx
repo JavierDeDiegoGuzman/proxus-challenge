@@ -23,6 +23,7 @@ interface ArtifactWorkspaceProps {
   readonly project: PdfProject | undefined;
   readonly onCreateProject: () => void;
   readonly onOpenNotes: (noteIds: readonly string[]) => void;
+  readonly onPdfUploaded: () => void;
   readonly onUpdateProject: (projectId: string, update: (project: PdfProject) => PdfProject) => void;
 }
 
@@ -68,6 +69,7 @@ interface NotesPanelProps {
   readonly onClose: () => void;
   readonly onDeleteNote: (noteId: string) => void;
   readonly onToggleNote: (noteId: string) => void;
+  readonly onUpdateNoteContent: (noteId: string, content: string) => void;
 }
 
 const HIGHLIGHT_COLORS: ReadonlyArray<{ readonly name: HighlightColor; readonly value: string }> = [
@@ -84,6 +86,7 @@ export function ArtifactWorkspace({
   project,
   onCreateProject,
   onOpenNotes,
+  onPdfUploaded,
   onUpdateProject
 }: ArtifactWorkspaceProps) {
   const [selectedPassage, setSelectedPassage] = useState<SelectedPassage>();
@@ -97,17 +100,19 @@ export function ArtifactWorkspace({
   const documentRef = useRef<HTMLDivElement>(null);
   const pdfPanelRef = useRef<HTMLElement>(null);
   const selectionStatusRef = useRef<HTMLDivElement>(null);
+  const selectedPassageRef = useRef<SelectedPassage | undefined>(undefined);
   const preserveSelectionRef = useRef(false);
   const toolbarDragRef = useRef<ToolbarDragState | null>(null);
 
   useEffect(() => {
+    selectedPassageRef.current = undefined;
     setSelectedPassage(undefined);
     setSelectionError(undefined);
     setUploadError(undefined);
   }, [project?.id]);
 
   /**
-   * Validates and extracts the first chosen PDF, then replaces the active project's document data.
+   * Validates and extracts the first chosen PDF, then replaces the project data and reveals the study panels.
    *
    * @param files - Files supplied by the upload input or drop interaction.
    * @returns A promise that resolves after the project or upload error state has been updated.
@@ -141,6 +146,7 @@ export function ArtifactWorkspace({
         highlights: [],
         notes: []
       }));
+      onPdfUploaded();
     } catch (cause) {
       setUploadError(cause instanceof Error ? cause.message : "The PDF could not be read.");
     } finally {
@@ -148,7 +154,36 @@ export function ArtifactWorkspace({
     }
   };
 
-  /** Synchronizes the toolbar with the browser's current document selection. */
+  /**
+   * Stores the current passage in both render state and the document-event reference.
+   *
+   * @param passage - Selected passage, or `undefined` when no action is pending.
+   */
+  const storeSelectedPassage = (passage: SelectedPassage | undefined) => {
+    selectedPassageRef.current = passage;
+    setSelectedPassage(passage);
+  };
+
+  /** Removes the unconfirmed highlight for the current passage and clears its pending actions. */
+  const cancelPendingSelection = () => {
+    const passage = selectedPassageRef.current;
+    if (project !== undefined && passage !== undefined) {
+      // Only an exact range without note links is provisional; confirmed highlights must remain.
+      onUpdateProject(project.id, (current) => ({
+        ...current,
+        highlights: current.highlights.filter((highlight) =>
+          highlight.start !== passage.start
+          || highlight.end !== passage.end
+          || highlight.noteIds.length > 0
+        )
+      }));
+    }
+
+    storeSelectedPassage(undefined);
+    setSelectionError(undefined);
+  };
+
+  /** Synchronizes the toolbar and cancels an unconfirmed highlight when the native selection disappears. */
   const captureSelection = () => {
     const selection = readDocumentSelection(documentRef.current);
     if (selection.type === "empty") {
@@ -157,31 +192,29 @@ export function ArtifactWorkspace({
         preserveSelectionRef.current = false;
         return;
       }
-      setSelectedPassage(undefined);
-      setSelectionError(undefined);
+      cancelPendingSelection();
       return;
     }
 
     if (selection.type === "too-long") {
-      setSelectedPassage(undefined);
+      storeSelectedPassage(undefined);
       setSelectionError(`Select up to 100 words. This selection contains ${selection.wordCount}.`);
       window.getSelection()?.removeAllRanges();
       return;
     }
 
     setSelectionError(undefined);
-    setSelectedPassage(selection.passage);
+    storeSelectedPassage(selection.passage);
   };
 
   /**
-   * Clears pending actions when the user starts interacting outside the selection controls.
+   * Clears pending actions and their provisional highlight when interaction starts outside the controls.
    *
    * @param event - Pointer event whose target determines whether the toolbar should remain active.
    */
   const clearSelectionOnOutsidePointer = (event: PointerEvent) => {
     if (event.target instanceof Node && !selectionStatusRef.current?.contains(event.target)) {
-      setSelectedPassage(undefined);
-      setSelectionError(undefined);
+      cancelPendingSelection();
     }
   };
 
@@ -227,7 +260,7 @@ export function ArtifactWorkspace({
   const highlightCurrentSelection = () => {
     const selection = readDocumentSelection(documentRef.current);
     if (selection.type === "valid") {
-      setSelectedPassage(selection.passage);
+      storeSelectedPassage(selection.passage);
       highlightPassage(selection.passage, selectedHighlightColor);
     }
   };
@@ -377,7 +410,7 @@ export function ArtifactWorkspace({
       id: crypto.randomUUID(),
       action,
       quote: selectedPassage.text,
-      content: dummyActionResult(action, selectedPassage.text)
+      content: action === "Manual note" ? "" : dummyActionResult(action, selectedPassage.text)
     };
     onUpdateProject(project.id, (current) => {
       // Reuse the automatic highlight so the note and its selected range share one lifecycle.
@@ -399,7 +432,7 @@ export function ArtifactWorkspace({
       return { ...current, highlights, notes: [...current.notes, note] };
     });
     onOpenNotes([note.id]);
-    setSelectedPassage(undefined);
+    storeSelectedPassage(undefined);
     window.getSelection()?.removeAllRanges();
   };
 
@@ -509,7 +542,7 @@ export function ArtifactWorkspace({
                 </div>
                 {selectedPassage !== undefined && (
                   <div className="note-actions">
-                    {(["Summarize", "Expand", "Simplify"] as const).map((action) => (
+                    {(["Summarize", "Expand", "Simplify", "Manual note"] as const).map((action) => (
                       <button
                         key={action}
                         type="button"
@@ -564,14 +597,15 @@ export function ArtifactWorkspace({
   );
 }
 
-/** Displays notes that can each be expanded or collapsed independently. */
+/** Displays independently collapsible notes, including persistently editable manual notes. */
 export function NotesPanel({
   project,
   expandedNoteIds,
   revealedNoteIds,
   onClose,
   onDeleteNote,
-  onToggleNote
+  onToggleNote,
+  onUpdateNoteContent
 }: NotesPanelProps) {
   const notes = project?.notes ?? [];
 
@@ -623,7 +657,18 @@ export function NotesPanel({
                   {expanded && (
                     <div className="note-body">
                       <blockquote>“{note.quote}”</blockquote>
-                      <p>{note.content}</p>
+                      {note.action === "Manual note"
+                        ? (
+                            <textarea
+                              className="manual-note-input"
+                              value={note.content}
+                              rows={5}
+                              aria-label="Manual note content"
+                              placeholder="Write your note…"
+                              onChange={(event) => onUpdateNoteContent(note.id, event.currentTarget.value)}
+                            />
+                          )
+                        : <p>{note.content}</p>}
                     </div>
                   )}
                 </article>
@@ -740,8 +785,8 @@ function buildTextSegments(text: string, highlights: readonly TextHighlight[]): 
   });
 }
 
-/** Produces temporary copy for note actions until backend generation is connected. */
-function dummyActionResult(action: NoteAction, passage: string): string {
+/** Produces temporary copy for generated note actions until backend generation is connected. */
+function dummyActionResult(action: Exclude<NoteAction, "Manual note">, passage: string): string {
   const preview = passage.length > 150 ? `${passage.slice(0, 147)}…` : passage;
 
   switch (action) {

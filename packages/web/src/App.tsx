@@ -3,7 +3,7 @@ import { ArtifactWorkspace, NotesPanel } from "./components/ArtifactWorkspace.ts
 import { Chat } from "./components/Chat.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 
-export type NoteAction = "Summarize" | "Expand" | "Simplify";
+export type NoteAction = "Summarize" | "Expand" | "Simplify" | "Manual note";
 export type HighlightColor = "yellow" | "green" | "pink" | "blue";
 
 export interface TextHighlight {
@@ -124,6 +124,23 @@ export function App() {
       : [...current, noteId]);
   };
 
+  /**
+   * Updates the editable content of one manual note in the active project.
+   *
+   * @param noteId - Note whose content should change.
+   * @param content - Latest user-authored note text.
+   */
+  const updateNoteContent = (noteId: string, content: string) => {
+    if (activeProject === undefined) {
+      return;
+    }
+
+    updateProject(activeProject.id, (project) => ({
+      ...project,
+      notes: project.notes.map((note) => note.id === noteId ? { ...note, content } : note)
+    }));
+  };
+
   /** Removes a note and deletes its highlight when no other note shares it. */
   const deleteNote = (noteId: string) => {
     if (activeProject === undefined) {
@@ -159,6 +176,14 @@ export function App() {
     setSidebarOpen(true);
     setChatOpen(false);
     setNotesOpen(false);
+  };
+
+  /** Closes project navigation and reveals both study panels after a successful PDF upload. */
+  const openWorkspaceAfterUpload = () => {
+    workspaceBeforeSidebar.current = { chatOpen: true, notesOpen: true };
+    setSidebarOpen(false);
+    setChatOpen(true);
+    setNotesOpen(true);
   };
 
   return (
@@ -221,6 +246,7 @@ export function App() {
             project={activeProject}
             onCreateProject={createProject}
             onOpenNotes={openAssociatedNotes}
+            onPdfUploaded={openWorkspaceAfterUpload}
             onUpdateProject={updateProject}
           />
 
@@ -244,6 +270,7 @@ export function App() {
                   onClose={() => setNotesOpen(false)}
                   onDeleteNote={deleteNote}
                   onToggleNote={toggleNote}
+                  onUpdateNoteContent={updateNoteContent}
                 />
               )
             : !chatOpen && <div className="workspace-spacer workspace-spacer-right" aria-hidden="true" />}

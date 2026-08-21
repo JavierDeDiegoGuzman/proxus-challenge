@@ -35,6 +35,8 @@ The layout must be fully responsive.
 
 The workspace has a shared header spanning Chat, PDF, and Notes. It displays `Reading`, the active PDF filename, and the actual page count extracted from the uploaded PDF. All three panels begin below this header.
 
+After a PDF finishes uploading, close the project sidebar and open both Chat and Notes.
+
 ## PDF Panel
 
 The PDF content occupies the central panel.
@@ -63,13 +65,16 @@ When text is selected:
 * Allow the user to create a note associated with the selected text.
 * More than one note may exist for the same word or selected text.
 * Show the note action buttons until the user chooses an action or clicks elsewhere.
-* Do not create a note or run an action automatically; selecting text only confirms its highlight.
+* Treat the automatic highlight as provisional until the user chooses an action.
+* If the user clicks elsewhere without choosing an action, remove the provisional highlight.
+* Do not create a note or run an action automatically.
 
-The note creation interface must provide these three actions:
+The note creation interface must provide these four actions:
 
 * `Summarize`
 * `Expand`
 * `Simplify`
+* `Manual note`
 
 The result of these actions will eventually come from the backend.
 
@@ -83,9 +88,11 @@ Notes must appear as items similar to PDF comments.
 
 Each note contains:
 
-* A title representing the selected action: `Summarize`, `Expand`, or `Simplify`.
+* A title representing the selected action: `Summarize`, `Expand`, `Simplify`, or `Manual note`.
 * Content containing the result returned by the backend.
 * A delete action represented by a trash icon at the top of the note item.
+
+Manual notes start empty and provide an editor whose content remains editable whenever the note is reopened.
 
 Until the backend is available, use dummy content.
 
@@ -107,6 +114,7 @@ The Chat panel is displayed to the left of the PDF.
 * Use a minimal visual style similar to ChatGPT.
 * Use dummy messages until the backend functionality is available.
 * The panel header is titled `Chatea con ProxIA`, without subtitles or demo labels.
+* Do not display a divider above the text composer.
 
 The Chat and Notes headers do not display a divider below their titles.
 

@@ -542,7 +542,6 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: end;
     gap: 0.5rem;
-    border-top: 1px solid #e3ebe9;
     padding: 0.85rem;
   }
 
@@ -1036,6 +1035,25 @@
     color: #3f4e5a;
     font-size: 0.76rem;
     line-height: 1.55;
+  }
+
+  .manual-note-input {
+    width: 100%;
+    min-height: 6rem;
+    resize: vertical;
+    border: 1px solid #ccd9d7;
+    border-radius: 0.65rem;
+    background: #f9fbfa;
+    padding: 0.65rem;
+    color: #1f2937;
+    font: inherit;
+    font-size: 0.76rem;
+    line-height: 1.55;
+  }
+
+  .manual-note-input:focus {
+    border-color: #2f6f73;
+    outline: 2px solid rgb(47 111 115 / 18%);
   }
 
   .notes-empty {

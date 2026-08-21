@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.0 - 2026-08-22
+
+### Added
+
+- Added manual notes that remain editable and associated with selected PDF text.
+
+### Changed
+
+- Opened Chat and Notes automatically while closing project navigation after a successful PDF upload.
+- Made new highlights provisional until a note action confirms them.
+
+### Removed
+
+- Removed the divider above the PDF chat composer.
+
 ## 1.1.2 - 2026-08-22
 
 ### Changed
