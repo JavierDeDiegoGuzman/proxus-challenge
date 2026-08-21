@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.1 - 2026-08-22
+
+### Added
+
+- Made note titles editable while preserving each note's original action.
+
+### Changed
+
+- Made `Enter` send chat messages while retaining `Shift+Enter` for line breaks.
+
 ## 1.2.0 - 2026-08-22
 
 ### Added

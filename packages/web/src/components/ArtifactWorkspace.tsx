@@ -4,6 +4,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type ChangeEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent
 } from "react";
@@ -70,6 +71,7 @@ interface NotesPanelProps {
   readonly onDeleteNote: (noteId: string) => void;
   readonly onToggleNote: (noteId: string) => void;
   readonly onUpdateNoteContent: (noteId: string, content: string) => void;
+  readonly onUpdateNoteTitle: (noteId: string, title: string) => void;
 }
 
 const HIGHLIGHT_COLORS: ReadonlyArray<{ readonly name: HighlightColor; readonly value: string }> = [
@@ -409,6 +411,7 @@ export function ArtifactWorkspace({
     const note: WorkspaceNote = {
       id: crypto.randomUUID(),
       action,
+      title: action,
       quote: selectedPassage.text,
       content: action === "Manual note" ? "" : dummyActionResult(action, selectedPassage.text)
     };
@@ -605,7 +608,8 @@ export function NotesPanel({
   onClose,
   onDeleteNote,
   onToggleNote,
-  onUpdateNoteContent
+  onUpdateNoteContent,
+  onUpdateNoteTitle
 }: NotesPanelProps) {
   const notes = project?.notes ?? [];
 
@@ -637,20 +641,32 @@ export function NotesPanel({
             )
           : notes.map((note, index) => {
               const expanded = expandedNoteIds.includes(note.id);
+
+              /** Updates the title of the note rendered by this list item. */
+              const handleTitleChange = (event: ChangeEvent<HTMLInputElement>) => {
+                onUpdateNoteTitle(note.id, event.currentTarget.value);
+              };
+
               return (
                 <article className={`note-card ${revealedNoteIds.includes(note.id) ? "is-revealed" : ""}`} id={`note-${note.id}`} key={note.id}>
                   <header>
                     <span className="note-number">{String(index + 1).padStart(2, "0")}</span>
+                    <input
+                      className="note-title-input"
+                      value={note.title}
+                      aria-label={`Title for ${note.action} note`}
+                      onChange={handleTitleChange}
+                    />
                     <button
                       className="note-toggle"
                       type="button"
                       aria-expanded={expanded}
+                      aria-label={`${expanded ? "Collapse" : "Expand"} ${note.title || "untitled"} note`}
                       onClick={() => onToggleNote(note.id)}
                     >
-                      <span>{note.action}</span>
                       <ChevronIcon expanded={expanded} />
                     </button>
-                    <button className="delete-note-button" type="button" aria-label={`Delete ${note.action} note`} onClick={() => onDeleteNote(note.id)}>
+                    <button className="delete-note-button" type="button" aria-label={`Delete ${note.title || "untitled"} note`} onClick={() => onDeleteNote(note.id)}>
                       <TrashIcon />
                     </button>
                   </header>

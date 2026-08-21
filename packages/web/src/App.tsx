@@ -17,6 +17,7 @@ export interface TextHighlight {
 export interface WorkspaceNote {
   readonly id: string;
   readonly action: NoteAction;
+  readonly title: string;
   readonly quote: string;
   readonly content: string;
 }
@@ -138,6 +139,23 @@ export function App() {
     updateProject(activeProject.id, (project) => ({
       ...project,
       notes: project.notes.map((note) => note.id === noteId ? { ...note, content } : note)
+    }));
+  };
+
+  /**
+   * Updates the visible title of one note without changing its original action.
+   *
+   * @param noteId - Note whose title should change.
+   * @param title - Latest user-authored note title.
+   */
+  const updateNoteTitle = (noteId: string, title: string) => {
+    if (activeProject === undefined) {
+      return;
+    }
+
+    updateProject(activeProject.id, (project) => ({
+      ...project,
+      notes: project.notes.map((note) => note.id === noteId ? { ...note, title } : note)
     }));
   };
 
@@ -271,6 +289,7 @@ export function App() {
                   onDeleteNote={deleteNote}
                   onToggleNote={toggleNote}
                   onUpdateNoteContent={updateNoteContent}
+                  onUpdateNoteTitle={updateNoteTitle}
                 />
               )
             : !chatOpen && <div className="workspace-spacer workspace-spacer-right" aria-hidden="true" />}

@@ -88,7 +88,7 @@ Notes must appear as items similar to PDF comments.
 
 Each note contains:
 
-* A title representing the selected action: `Summarize`, `Expand`, `Simplify`, or `Manual note`.
+* An editable title initially set to the selected action: `Summarize`, `Expand`, `Simplify`, or `Manual note`.
 * Content containing the result returned by the backend.
 * A delete action represented by a trash icon at the top of the note item.
 
@@ -115,6 +115,7 @@ The Chat panel is displayed to the left of the PDF.
 * Use dummy messages until the backend functionality is available.
 * The panel header is titled `Chatea con ProxIA`, without subtitles or demo labels.
 * Do not display a divider above the text composer.
+* Pressing `Enter` sends the current message. Pressing `Shift+Enter` inserts a line break.
 
 The Chat and Notes headers do not display a divider below their titles.
 

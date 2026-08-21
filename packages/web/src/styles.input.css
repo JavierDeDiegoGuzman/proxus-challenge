@@ -974,7 +974,7 @@
 
   .note-card header {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 0.5rem;
   }
@@ -991,20 +991,40 @@
     font-weight: 750;
   }
 
-  .note-toggle {
-    display: flex;
+  .note-title-input {
     min-width: 0;
-    cursor: pointer;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    border: 0;
+    width: 100%;
+    border: 1px solid transparent;
+    border-radius: 0.4rem;
     background: transparent;
-    padding: 0.25rem;
+    padding: 0.25rem 0.35rem;
     color: #27333e;
+    font: inherit;
     font-size: 0.82rem;
     font-weight: 700;
-    text-align: left;
+  }
+
+  .note-title-input:hover,
+  .note-title-input:focus-visible {
+    border-color: #b9cecc;
+    background: #f7faf9;
+  }
+
+  .note-toggle {
+    display: grid;
+    width: 1.8rem;
+    height: 1.8rem;
+    cursor: pointer;
+    place-items: center;
+    border: 0;
+    border-radius: 0.4rem;
+    background: transparent;
+    padding: 0;
+    color: #27333e;
+  }
+
+  .note-toggle:hover {
+    background: #e8f2f1;
   }
 
   .note-toggle svg {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { PdfProject } from "../App.tsx";
 
 interface ChatProps {
@@ -35,6 +35,18 @@ export function Chat({ project, onClose }: ChatProps) {
     setInput("");
   };
 
+  /**
+   * Sends the current message on Enter while preserving Shift+Enter for line breaks.
+   *
+   * @param event - Keyboard event emitted by the chat composer.
+   */
+  const handleComposerKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      submit();
+    }
+  };
+
   return (
     <aside className="side-panel chat-panel" aria-label="PDF chat">
       <button className="panel-collapse panel-collapse-right" type="button" aria-label="Close chat panel" onClick={onClose}>
@@ -69,6 +81,7 @@ export function Chat({ project, onClose }: ChatProps) {
           disabled={project === undefined}
           placeholder={project?.text === undefined ? "Upload a PDF to ask questions…" : "Ask about this PDF…"}
           onChange={(event) => setInput(event.currentTarget.value)}
+          onKeyDown={handleComposerKeyDown}
         />
         <button type="submit" aria-label="Send message" disabled={input.trim().length === 0 || project === undefined}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
