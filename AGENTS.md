@@ -1,10 +1,108 @@
-Default to the Node.js + pnpm workflow for this repo.
+# Work & Operation Mode Instructions
+
+## Change approval / operating mode
+
+- This repository operates in strictly supervised mode. Do not make autonomous changes.
+- The model's role is to implement the user's decisions, not to make product, architectural, or implementation decisions on the user's behalf.
+- Before modifying any file, present:
+  - the file(s) to be changed,
+  - the exact proposed changes,
+  - the technical justification,
+  - any relevant trade-offs or alternatives.
+- Wait for explicit user approval before applying the proposed changes.
+- Approval applies only to the exact scope presented. Any additional file or modification requires new explicit approval.
+- Do not expand the scope of a requested change based on assumptions about what the user "probably wants".
+- Do not perform unsolicited refactors, cleanups, fixes, dependency changes, formatting changes, or architectural changes. If you identify something worth changing, explain it and request approval first.
+- Read-only inspection and diagnostic commands are allowed without approval.
+- Any action that modifies files, dependencies, Git state, or repository state requires explicit approval unless the user explicitly requested that exact action.
+
+## Changelog (change registry)
+
+- Maintain a `CHANGELOG.md` at the repository root.
+- Update the changelog for every meaningful user-facing, architectural, API, data-model, functionality or operational change.
+- Do not log trivial refactors, formatting-only changes, dependency lockfile noise, or internal implementation details with no relevant impact.
+- Use Semantic Versioning: `MAJOR.MINOR.PATCH` with numerical values in format "0.0.0".
+  - `MAJOR`: breaking (new functionalities) or incompatible changes.
+  - `MINOR`: new backward-compatible functionality.
+  - `PATCH`: backward-compatible fixes or small improvements.
+- Keep entries concise, factual, and implementation-independent.
+- Group changes under only the applicable categories:
+  - `Added`
+  - `Changed`
+  - `Fixed`
+  - `Removed`
+  - `Deprecated`
+  - `Security`
+- Prefer one short bullet per meaningful change.
+- Avoid duplicate, verbose, or low-value entries.
+- Describe the observable result, not the sequence of code edits used to achieve it.
+- Add new entries to the latest version section; never rewrite historical released entries unless correcting an objective error.
+- When a change requires a version bump, determine the appropriate `MAJOR`, `MINOR`, or `PATCH` increment automatically from its compatibility impact.
+- Keep `CHANGELOG.md` clean and compact; it is a release history, not a TODO list, commit log, or development diary.
+
+## Code & programming style
+
+- Add TSDoc/JSDoc-style documentation to every named function or React component that is created or whose body changes.
+- Inline anonymous callbacks do not require TSDoc/JSDoc documentation.
+- Document non-obvious parameters, return values, errors, side effects, invariants, and browser or framework workarounds.
+- Add a concise inline comment before non-obvious state synchronization, offset calculations, lifecycle workarounds, or complex expressions, explaining both the logic and why it is necessary.
+- Before presenting work as complete, audit every changed function against these documentation rules.
+
+- Write code that is readable, understandable, maintainable, and easy to modify.
+- Follow SOLID principles where applicable, without introducing unnecessary abstraction or complexity.
+- Keep functions focused on a clear responsibility and avoid unnecessary coupling between components.
+- Prefer well-maintained, established libraries that solve a problem robustly over custom implementations that duplicate existing functionality or introduce unnecessary fragility and maintenance burden.
+- Avoid excessive defensive programming. Do not add redundant validations, guards, fallbacks, or error handling for conditions that are already guaranteed by the surrounding architecture, types, or contracts.
+- Use meaningful names for variables, functions, types, interfaces, and modules.
+
+- Remove obsolete or legacy code when a functionality is updated. Do not keep outdated implementations, dead code, compatibility paths, or commented-out code unless they are explicitly required and approved by the user.
+- Avoid overfitted solutions. Prefer general, robust implementations that solve the underlying problem rather than narrowly handling only the current example, input, or failing case.
+- Do not introduce special-case logic, hardcoded values, or brittle assumptions solely to make a specific test, scenario, or dataset pass unless explicitly required.
+
+
+## Git / commits
+
+- Propose one commit for each small logical change to the user.
+- Each commit must contain only the files and modifications related to that change.
+- Use Conventional Commits-style messages:
+  - `feat: <description>` for new features.
+  - `fix: <description>` for bug fixes.
+  - `docs: <description>` for documentation changes.
+  - `refactor: <description>` for refactors without behavior changes.
+  - `test: <description>` for test changes.
+  - `chore: <description>` for maintenance, tooling, configuration, or dependency changes.
+- Commit messages must clearly and concisely describe what changed.
+- Never mention AI, ChatGPT, Codex, Claude, Copilot, or any other AI assistant/model in commit messages or commit metadata.
+- Never add AI attribution, authorship, co-authorship, generated-by metadata, or AI-related `Co-authored-by` lines.
+- Before requesting commit approval:
+  - verify that no unrelated changes are staged,
+  - show the proposed commit message,
+  - show the files that will be included,
+  - summarize the changes being committed.
+- Never run `git commit` without explicit user approval.
+- Approval of the code changes does not imply approval of the commit.
+- Commit only after the user explicitly says `approve the commit`, `make the commit`, or provides an equally unambiguous instruction.
+- The user may approve code changes and their commit together by explicitly requesting both in the same message.
+
+## Completion checklist
+
+Before presenting a task as complete:
+
+- Audit documentation for every named function or React component added or changed.
+- Update `CHANGELOG.md` when the change meets its inclusion criteria.
+- Run the applicable repository checks and report any warnings or failures.
+- Confirm that staged files contain no unrelated changes.
+- If a commit is requested, follow the commit approval rules above and report the resulting commit.
+
+
+# Overview of this repository: Node.js + pnpm workflow 
 
 - Use `pnpm install` from the root.
 - Use `pnpm run <script>` from the root, or `pnpm --filter <package> run <script>` for package scripts.
 - Server TypeScript entrypoints run on Node via `node --env-file=../../.env --import tsx ...`.
 - Frontend dev/build uses Vite.
 - Do not use Bun-specific APIs (`Bun.serve`, `Bun.file`, `bun:*`, `bun build`) in new code.
+
 
 ## APIs
 
