@@ -27,6 +27,11 @@ interface SelectedPassage {
   readonly wordCount: number;
 }
 
+type DocumentSelection =
+  | { readonly type: "empty" }
+  | { readonly type: "too-long"; readonly wordCount: number }
+  | { readonly type: "valid"; readonly passage: SelectedPassage };
+
 interface TextSegment {
   readonly start: number;
   readonly end: number;
@@ -50,6 +55,8 @@ const HIGHLIGHT_COLORS: ReadonlyArray<{ readonly name: HighlightColor; readonly 
   { name: "blue", value: "#A7E8F2" }
 ];
 
+const MAX_PDF_PAGES = 20;
+
 /** Displays either the PDF upload state or the selectable extracted document. */
 export function ArtifactWorkspace({
   project,
@@ -60,9 +67,12 @@ export function ArtifactWorkspace({
   const [selectedPassage, setSelectedPassage] = useState<SelectedPassage>();
   const [selectionError, setSelectionError] = useState<string>();
   const [uploadError, setUploadError] = useState<string>();
+  const [selectedHighlightColor, setSelectedHighlightColor] = useState<HighlightColor>("yellow");
   const [isDragging, setIsDragging] = useState(false);
   const [isReading, setIsReading] = useState(false);
   const documentRef = useRef<HTMLDivElement>(null);
+  const selectionStatusRef = useRef<HTMLDivElement>(null);
+  const preserveSelectionRef = useRef(false);
 
   useEffect(() => {
     setSelectedPassage(undefined);
@@ -70,7 +80,12 @@ export function ArtifactWorkspace({
     setUploadError(undefined);
   }, [project?.id]);
 
-  /** Validates and extracts the text from the first chosen PDF file. */
+  /**
+   * Validates and extracts the first chosen PDF, then replaces the active project's document data.
+   *
+   * @param files - Files supplied by the upload input or drop interaction.
+   * @returns A promise that resolves after the project or upload error state has been updated.
+   */
   const uploadPdf = async (files: FileList | readonly File[]) => {
     const file = files[0];
     if (file === undefined || project === undefined) {
@@ -107,63 +122,68 @@ export function ArtifactWorkspace({
     }
   };
 
-  /** Captures a selection inside the document and rejects selections over 100 words. */
+  /** Synchronizes the toolbar with the browser's current document selection. */
   const captureSelection = () => {
-    const nativeSelection = window.getSelection();
-    const container = documentRef.current;
-    if (nativeSelection === null || nativeSelection.rangeCount === 0 || container === null) {
+    const selection = readDocumentSelection(documentRef.current);
+    if (selection.type === "empty") {
+      if (preserveSelectionRef.current) {
+        // Rendering a highlight replaces the selected text node and emits one empty selection change.
+        preserveSelectionRef.current = false;
+        return;
+      }
       setSelectedPassage(undefined);
       setSelectionError(undefined);
       return;
     }
 
-    const range = nativeSelection.getRangeAt(0);
-    if (range.collapsed || !container.contains(range.commonAncestorContainer)) {
+    if (selection.type === "too-long") {
       setSelectedPassage(undefined);
-      setSelectionError(undefined);
+      setSelectionError(`Select up to 100 words. This selection contains ${selection.wordCount}.`);
+      window.getSelection()?.removeAllRanges();
       return;
     }
-
-    const rawText = range.toString();
-    const text = rawText.trim();
-    if (text.length === 0) {
-      setSelectedPassage(undefined);
-      setSelectionError(undefined);
-      return;
-    }
-
-    const wordCount = text.split(/\s+/u).length;
-    if (wordCount > 100) {
-      setSelectedPassage(undefined);
-      setSelectionError(`Select up to 100 words. This selection contains ${wordCount}.`);
-      nativeSelection.removeAllRanges();
-      return;
-    }
-
-    const contentBeforeSelection = range.cloneRange();
-    contentBeforeSelection.selectNodeContents(container);
-    contentBeforeSelection.setEnd(range.startContainer, range.startOffset);
-    const start = contentBeforeSelection.toString().length + rawText.indexOf(text);
 
     setSelectionError(undefined);
-    setSelectedPassage({ start, end: start + text.length, text, wordCount });
+    setSelectedPassage(selection.passage);
+  };
+
+  /**
+   * Clears pending actions when the user starts interacting outside the selection controls.
+   *
+   * @param event - Pointer event whose target determines whether the toolbar should remain active.
+   */
+  const clearSelectionOnOutsidePointer = (event: PointerEvent) => {
+    if (event.target instanceof Node && !selectionStatusRef.current?.contains(event.target)) {
+      setSelectedPassage(undefined);
+      setSelectionError(undefined);
+    }
   };
 
   useEffect(() => {
     document.addEventListener("selectionchange", captureSelection);
-    return () => document.removeEventListener("selectionchange", captureSelection);
+    document.addEventListener("pointerdown", clearSelectionOnOutsidePointer, true);
+    return () => {
+      document.removeEventListener("selectionchange", captureSelection);
+      document.removeEventListener("pointerdown", clearSelectionOnOutsidePointer, true);
+    };
   }, [project?.id]);
 
-  /** Applies a highlight and recolors an exact existing range without losing note links. */
-  const highlightSelection = (color: HighlightColor) => {
-    if (project === undefined || selectedPassage === undefined) {
+  /**
+   * Applies a color to a passage and recolors an exact existing range without losing note links.
+   *
+   * @param passage - Text and document offsets that identify the selected range.
+   * @param color - Palette color to store for the range.
+   */
+  const highlightPassage = (passage: SelectedPassage, color: HighlightColor) => {
+    if (project === undefined) {
       return;
     }
 
+    preserveSelectionRef.current = true;
     const highlight: TextHighlight = {
       id: crypto.randomUUID(),
-      start: selectedPassage.start,
-      end: selectedPassage.end,
+      start: passage.start,
+      end: passage.end,
       color,
       noteIds: []
     };
@@ -177,7 +197,32 @@ export function ArtifactWorkspace({
     }));
   };
 
-  /** Creates a note and links it to a highlight for the captured passage. */
+  /** Stores the current text selection with the active highlight color. */
+  const highlightCurrentSelection = () => {
+    const selection = readDocumentSelection(documentRef.current);
+    if (selection.type === "valid") {
+      setSelectedPassage(selection.passage);
+      highlightPassage(selection.passage, selectedHighlightColor);
+    }
+  };
+
+  /**
+   * Selects a palette color and immediately recolors any active passage.
+   *
+   * @param color - Palette color to activate.
+   */
+  const selectHighlightColor = (color: HighlightColor) => {
+    setSelectedHighlightColor(color);
+    if (selectedPassage !== undefined) {
+      highlightPassage(selectedPassage, color);
+    }
+  };
+
+  /**
+   * Creates a note and links it to the highlight for the captured passage.
+   *
+   * @param action - Transformation used to produce the temporary note content.
+   */
   const createNote = (action: NoteAction) => {
     if (project === undefined || selectedPassage === undefined) {
       return;
@@ -190,6 +235,7 @@ export function ArtifactWorkspace({
       content: dummyActionResult(action, selectedPassage.text)
     };
     onUpdateProject(project.id, (current) => {
+      // Reuse the automatic highlight so the note and its selected range share one lifecycle.
       const matchingHighlight = current.highlights.find((highlight) =>
         highlight.start === selectedPassage.start && highlight.end === selectedPassage.end
       );
@@ -208,6 +254,8 @@ export function ArtifactWorkspace({
       return { ...current, highlights, notes: [...current.notes, note] };
     });
     onOpenNotes([note.id]);
+    setSelectedPassage(undefined);
+    window.getSelection()?.removeAllRanges();
   };
 
   if (project === undefined) {
@@ -258,38 +306,51 @@ export function ArtifactWorkspace({
           <p className="upload-kicker">Start studying</p>
           <h2>Upload PDF</h2>
           <p>{isReading ? "Extracting selectable text…" : "Drop a file here or click to browse"}</p>
-          <span className="upload-requirement">PDF · Selectable text · Stored for this session</span>
+          <span className="upload-requirement">PDF · Up to {MAX_PDF_PAGES} pages · Selectable text</span>
         </label>
-        {uploadError !== undefined && <p className="upload-error" role="alert">{uploadError}</p>}
+        {uploadError !== undefined && (
+          <div className="upload-error-backdrop">
+            <section className="upload-error-dialog" role="alertdialog" aria-modal="true" aria-labelledby="upload-error-title">
+              <button className="upload-error-close" type="button" aria-label="Close upload error" onClick={() => setUploadError(undefined)}>×</button>
+              <span className="upload-error-icon" aria-hidden="true">!</span>
+              <h2 id="upload-error-title">PDF not supported</h2>
+              <p>{uploadError}</p>
+              <button className="primary-button" type="button" onClick={() => setUploadError(undefined)}>Choose another PDF</button>
+            </section>
+          </div>
+        )}
       </main>
     );
   }
 
   return (
     <main className="pdf-panel">
-      <div className="selection-status" aria-live="polite">
+      <div ref={selectionStatusRef} className="selection-status" aria-live="polite">
         {selectionError !== undefined
           ? <p className="selection-error">{selectionError}</p>
           : (
               <div className="selection-toolbar">
-                <span>
+                <span className="selection-counter">
                   <strong>{selectedPassage?.wordCount ?? 0}</strong> {selectedPassage?.wordCount === 1 ? "word" : "words"} selected
                 </span>
+                <div className="highlight-palette" aria-label="Highlight colors">
+                  {HIGHLIGHT_COLORS.map((color) => (
+                    <button
+                      className={selectedHighlightColor === color.name ? "is-selected" : ""}
+                      key={color.name}
+                      type="button"
+                      aria-label={`Use ${color.name} highlight`}
+                      aria-pressed={selectedHighlightColor === color.name}
+                      title={`Use ${color.name} highlight`}
+                      style={{ backgroundColor: color.value }}
+                      onPointerDown={(event) => event.preventDefault()}
+                      onClick={() => selectHighlightColor(color.name)}
+                    >
+                      {selectedHighlightColor === color.name && <span aria-hidden="true">✓</span>}
+                    </button>
+                  ))}
+                </div>
                 {selectedPassage !== undefined && (
-                  <>
-                  <div className="highlight-palette" aria-label="Highlight colors">
-                    {HIGHLIGHT_COLORS.map((color) => (
-                      <button
-                        key={color.name}
-                        type="button"
-                        aria-label={`Highlight ${color.name}`}
-                        title={`Highlight ${color.name}`}
-                        style={{ backgroundColor: color.value }}
-                        onPointerDown={(event) => event.preventDefault()}
-                        onClick={() => highlightSelection(color.name)}
-                      />
-                    ))}
-                  </div>
                   <div className="note-actions">
                     {(["Summarize", "Expand", "Simplify"] as const).map((action) => (
                       <button
@@ -302,7 +363,6 @@ export function ArtifactWorkspace({
                       </button>
                     ))}
                   </div>
-                  </>
                 )}
               </div>
             )}
@@ -310,7 +370,12 @@ export function ArtifactWorkspace({
 
       <div className="document-scroll">
         <article className="document-page" aria-label="Extracted PDF text">
-          <div ref={documentRef} className="document-text">
+          <div
+            ref={documentRef}
+            className="document-text"
+            onPointerUp={highlightCurrentSelection}
+            onKeyUp={highlightCurrentSelection}
+          >
             {buildTextSegments(project.text, project.highlights).map((segment) => {
               const content = project.text?.slice(segment.start, segment.end);
               return segment.color === undefined
@@ -412,13 +477,23 @@ export function NotesPanel({
   );
 }
 
-/** Extracts readable text from every PDF page in the browser. */
+/**
+ * Extracts readable text and the real page count from a PDF in the browser.
+ *
+ * @param file - PDF file selected by the user.
+ * @returns Extracted text grouped by page together with the document's page count.
+ * @throws An error when the PDF exceeds the supported twenty-page limit or cannot be parsed.
+ */
 async function extractPdfText(file: File): Promise<{ readonly text: string; readonly pageCount: number }> {
   const loadingTask = getDocument({ data: await file.arrayBuffer() });
   const pdf = await loadingTask.promise;
   const pages: string[] = [];
 
   try {
+    if (pdf.numPages > MAX_PDF_PAGES) {
+      throw new Error(`This PDF has ${pdf.numPages} pages. The system supports a maximum of ${MAX_PDF_PAGES} pages.`);
+    }
+
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
       const page = await pdf.getPage(pageNumber);
       const content = await page.getTextContent();
@@ -435,6 +510,45 @@ async function extractPdfText(file: File): Promise<{ readonly text: string; read
   } finally {
     await loadingTask.destroy();
   }
+}
+
+/**
+ * Reads and measures a native selection when it belongs to the PDF text.
+ *
+ * @param container - Element containing the extracted document text.
+ * @returns A discriminated result for an empty, oversized, or valid selection.
+ */
+function readDocumentSelection(container: HTMLDivElement | null): DocumentSelection {
+  const nativeSelection = window.getSelection();
+  if (nativeSelection === null || nativeSelection.rangeCount === 0 || container === null) {
+    return { type: "empty" };
+  }
+
+  const range = nativeSelection.getRangeAt(0);
+  if (range.collapsed || !container.contains(range.commonAncestorContainer)) {
+    return { type: "empty" };
+  }
+
+  const rawText = range.toString();
+  const text = rawText.trim();
+  if (text.length === 0) {
+    return { type: "empty" };
+  }
+
+  const wordCount = text.split(/\s+/u).length;
+  if (wordCount > 100) {
+    return { type: "too-long", wordCount };
+  }
+
+  // Measuring from the container start keeps offsets stable across plain spans and highlight marks.
+  const contentBeforeSelection = range.cloneRange();
+  contentBeforeSelection.selectNodeContents(container);
+  contentBeforeSelection.setEnd(range.startContainer, range.startOffset);
+  const start = contentBeforeSelection.toString().length + rawText.indexOf(text);
+  return {
+    type: "valid",
+    passage: { start, end: start + text.length, text, wordCount }
+  };
 }
 
 /** Splits document text at highlight boundaries and merges overlapping note associations. */

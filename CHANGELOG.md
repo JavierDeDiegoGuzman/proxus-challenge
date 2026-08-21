@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.1 - 2026-08-21
+
+### Changed
+
+- Made the highlight palette persistent and applied the selected color automatically when text selection finishes.
+
+### Fixed
+
+- Replaced the mocked page total with the uploaded PDF's page count and rejected documents over 20 pages with a floating error.
+- Restored the original project-list appearance and kept selection controls centered in every state.
+
 ## 1.1.0 - 2026-08-21
 
 ### Changed

@@ -7,7 +7,6 @@ The application has a collapsible sidebar on the left.
 * The sidebar is opened and closed using a floating hamburger button with three horizontal bars. The workspace does not have a global toolbar.
 * At the top of the sidebar, show a `New project` button.
 * Below it, show the existing projects as cards.
-* Display the project list on the secondary soft background `#EAF0F6` so it is visually distinct from the study workspace.
 * Do not display a subtitle below the Proxus name or a session-storage footnote.
 * A maximum of 10 projects can exist.
 * If the user tries to create another project when 10 already exist, show a message indicating that 10 projects already exist and that one must be deleted before creating another.
@@ -19,6 +18,8 @@ Before a PDF has been uploaded to the active project:
 * The main workspace must prominently display a PDF upload area.
 * It must support the typical file drop/upload interaction.
 * The upload area must be titled `Upload PDF`.
+* PDFs may contain no more than 20 pages.
+* If a PDF exceeds 20 pages, reject it and display the limit in a floating error dialog.
 
 ## Workspace After Uploading a PDF
 
@@ -32,7 +33,7 @@ The default desktop proportion is:
 
 The layout must be fully responsive.
 
-The workspace has a shared header spanning Chat, PDF, and Notes. It displays `Reading`, the active PDF filename, and its page count. All three panels begin below this header.
+The workspace has a shared header spanning Chat, PDF, and Notes. It displays `Reading`, the active PDF filename, and the actual page count extracted from the uploaded PDF. All three panels begin below this header.
 
 ## PDF Panel
 
@@ -43,13 +44,22 @@ The PDF content occupies the central panel.
 * The text must remain selectable, similarly to an e-reader such as Kindle.
 * A user may select a maximum of 100 words at once.
 * The selected-word counter must react immediately to the browser selection and return to `0 words selected` when the selection is cleared or focus moves outside the PDF text.
+* Keep the selected-word counter, color palette, and conditional note actions centered as a single group.
+* Leave clear visual spacing between the color palette and the note actions.
+
+The highlight palette:
+
+* Is always visible and selectable, including when no text is selected.
+* Provides four basic fluorescent colors and defaults to yellow.
+* Automatically applies the selected color when the user finishes selecting text.
+* Recolors the active selection immediately if the user chooses another color.
 
 When text is selected:
 
-* Allow the user to highlight it.
-* Provide a palette with four basic fluorescent colors.
 * Allow the user to create a note associated with the selected text.
 * More than one note may exist for the same word or selected text.
+* Show the note action buttons until the user chooses an action or clicks elsewhere.
+* Do not create a note or run an action automatically; selecting text only confirms its highlight.
 
 The note creation interface must provide these three actions:
 

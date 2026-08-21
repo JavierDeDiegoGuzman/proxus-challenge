@@ -31,43 +31,12 @@ export interface PdfProject {
   readonly notes: readonly WorkspaceNote[];
 }
 
-const SAMPLE_TEXT = `Cellular respiration: how cells release energy
-
-Cellular respiration is the series of metabolic reactions that cells use to convert the chemical energy stored in nutrients into adenosine triphosphate (ATP). ATP then supplies usable energy for transport, movement, biosynthesis, and other cellular work.
-
-Most aerobic respiration begins with glycolysis in the cytoplasm. One molecule of glucose is split into two molecules of pyruvate, producing a small amount of ATP and reduced electron carriers. Glycolysis does not require oxygen directly.
-
-Pyruvate oxidation and the citric acid cycle take place in the mitochondrial matrix. Carbon atoms leave the pathway as carbon dioxide while high-energy electrons are transferred to NADH and FADH₂. These carriers deliver electrons to the inner mitochondrial membrane.
-
-The electron transport chain uses the energy of those electrons to pump protons across the membrane. The resulting electrochemical gradient powers ATP synthase. Oxygen accepts the electrons at the end of the chain and combines with protons to form water.
-
-Chemiosmosis explains how a proton gradient can drive ATP production. Together, the electron transport chain and chemiosmosis account for most of the ATP generated during aerobic cellular respiration.`;
-
-const SAMPLE_NOTE_ID = "sample-note";
-const SAMPLE_NOTE_QUOTE = "Cellular respiration is the series of metabolic reactions that cells use to convert the chemical energy stored in nutrients into adenosine triphosphate (ATP).";
-
 const INITIAL_PROJECTS: readonly PdfProject[] = [
   {
     id: "cellular-respiration",
     title: "Cellular respiration",
-    fileName: "cellular-respiration.pdf",
-    pageCount: 12,
-    text: SAMPLE_TEXT,
-    highlights: [{
-      id: "sample-highlight",
-      start: SAMPLE_TEXT.indexOf(SAMPLE_NOTE_QUOTE),
-      end: SAMPLE_TEXT.indexOf(SAMPLE_NOTE_QUOTE) + SAMPLE_NOTE_QUOTE.length,
-      color: "yellow",
-      noteIds: [SAMPLE_NOTE_ID]
-    }],
-    notes: [
-      {
-        id: SAMPLE_NOTE_ID,
-        action: "Summarize",
-        quote: SAMPLE_NOTE_QUOTE,
-        content: "Cells convert energy from nutrients into ATP through glycolysis, the citric acid cycle, and oxidative phosphorylation."
-      }
-    ]
+    highlights: [],
+    notes: []
   },
   {
     id: "organic-chemistry",
