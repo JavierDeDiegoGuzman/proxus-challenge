@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.2 - 2026-08-22
+
+### Changed
+
+- Made the PDF selection controls floating, draggable, and visually distinct while simplifying the Chat and Notes headers.
+- Renamed the PDF chat panel to `Chatea con ProxIA`.
+
 ## 1.1.1 - 2026-08-21
 
 ### Changed

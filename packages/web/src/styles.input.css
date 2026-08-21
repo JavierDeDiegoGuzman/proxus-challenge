@@ -409,11 +409,11 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    border-bottom: 1px solid #e3ebe9;
     padding: 0.9rem 1.15rem;
   }
 
   .workspace-header {
+    border-bottom: 1px solid #e3ebe9;
     padding-left: 4.5rem;
   }
 
@@ -585,10 +585,11 @@
   }
 
   .pdf-panel {
+    position: relative;
     display: grid;
     min-width: 0;
     min-height: 0;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     background: #f3f7f6;
   }
 
@@ -599,13 +600,31 @@
   }
 
   .selection-status {
+    position: absolute;
     z-index: 5;
+    top: 0.75rem;
+    left: 50%;
+    width: max-content;
+    max-width: calc(100% - 2rem);
     min-height: 3.25rem;
-    border-bottom: 1px solid #dae5e2;
-    background: #f9fbfa;
+    cursor: grab;
+    border-radius: 0.8rem;
+    background: #e8f2f1;
     padding: 0.55rem 1rem;
+    transform: translateX(-50%);
     color: #52606d;
     font-size: 0.75rem;
+    touch-action: none;
+    user-select: none;
+  }
+
+  .selection-status.is-dragging {
+    cursor: grabbing;
+  }
+
+  .selection-status:focus-visible {
+    outline: 2px solid #2f6f73;
+    outline-offset: 2px;
   }
 
   .selection-status > p {
@@ -682,7 +701,7 @@
   .document-scroll {
     min-height: 0;
     overflow: auto;
-    padding: clamp(1rem, 3vw, 2.5rem);
+    padding: 5.25rem clamp(1rem, 3vw, 2.5rem) clamp(1rem, 3vw, 2.5rem);
   }
 
   .document-page {
@@ -1137,7 +1156,7 @@
   }
 
   .document-scroll {
-    padding: 0.65rem;
+    padding: 5.75rem 0.65rem 0.65rem;
   }
 
   .document-page {

@@ -46,6 +46,10 @@ The PDF content occupies the central panel.
 * The selected-word counter must react immediately to the browser selection and return to `0 words selected` when the selection is cleared or focus moves outside the PDF text.
 * Keep the selected-word counter, color palette, and conditional note actions centered as a single group.
 * Leave clear visual spacing between the color palette and the note actions.
+* Present these controls as a floating group over the reader surface, without a divider separating them from the PDF.
+* Use the primary soft background `#E8F2F1` and rounded corners so the controls remain distinct while the PDF scrolls underneath.
+* Keep the current centered position as the default and allow the user to drag the group anywhere within the PDF panel without affecting its buttons.
+* Support mouse, touch, and keyboard repositioning. Arrow keys move the focused group, while `Home` restores its default position.
 
 The highlight palette:
 
@@ -102,7 +106,9 @@ The Chat panel is displayed to the left of the PDF.
 * Backend restrictions are handled by the backend.
 * Use a minimal visual style similar to ChatGPT.
 * Use dummy messages until the backend functionality is available.
-* The panel header is titled only `Chat`, without subtitles or demo labels.
+* The panel header is titled `Chatea con ProxIA`, without subtitles or demo labels.
+
+The Chat and Notes headers do not display a divider below their titles.
 
 ## Collapsible Panels
 

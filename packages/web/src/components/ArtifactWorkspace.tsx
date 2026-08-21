@@ -1,6 +1,12 @@
 /// <reference types="vite/client" />
 
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent
+} from "react";
 import { GlobalWorkerOptions, getDocument } from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import type {
@@ -39,6 +45,22 @@ interface TextSegment {
   readonly noteIds: readonly string[];
 }
 
+interface ToolbarPosition {
+  readonly x: number;
+  readonly y: number;
+}
+
+interface ToolbarDragState {
+  readonly pointerId: number;
+  readonly pointerStartX: number;
+  readonly pointerStartY: number;
+  readonly positionStart: ToolbarPosition;
+  readonly minimumX: number;
+  readonly maximumX: number;
+  readonly minimumY: number;
+  readonly maximumY: number;
+}
+
 interface NotesPanelProps {
   readonly project: PdfProject | undefined;
   readonly expandedNoteIds: readonly string[];
@@ -57,7 +79,7 @@ const HIGHLIGHT_COLORS: ReadonlyArray<{ readonly name: HighlightColor; readonly 
 
 const MAX_PDF_PAGES = 20;
 
-/** Displays either the PDF upload state or the selectable extracted document. */
+/** Displays the PDF upload or reader state and coordinates selections, highlights, notes, and movable tools. */
 export function ArtifactWorkspace({
   project,
   onCreateProject,
@@ -68,11 +90,15 @@ export function ArtifactWorkspace({
   const [selectionError, setSelectionError] = useState<string>();
   const [uploadError, setUploadError] = useState<string>();
   const [selectedHighlightColor, setSelectedHighlightColor] = useState<HighlightColor>("yellow");
+  const [toolbarPosition, setToolbarPosition] = useState<ToolbarPosition>({ x: 0, y: 0 });
+  const [isToolbarDragging, setIsToolbarDragging] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isReading, setIsReading] = useState(false);
   const documentRef = useRef<HTMLDivElement>(null);
+  const pdfPanelRef = useRef<HTMLElement>(null);
   const selectionStatusRef = useRef<HTMLDivElement>(null);
   const preserveSelectionRef = useRef(false);
+  const toolbarDragRef = useRef<ToolbarDragState | null>(null);
 
   useEffect(() => {
     setSelectedPassage(undefined);
@@ -219,6 +245,125 @@ export function ArtifactWorkspace({
   };
 
   /**
+   * Starts dragging the selection toolbar from a non-button area.
+   *
+   * @param event - Pointer event used to capture the pointer and calculate movement bounds.
+   */
+  const startToolbarDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || (event.target instanceof Element && event.target.closest("button") !== null)) {
+      return;
+    }
+
+    const panel = pdfPanelRef.current;
+    const toolbar = selectionStatusRef.current;
+    if (panel === null || toolbar === null) {
+      return;
+    }
+
+    const panelBounds = panel.getBoundingClientRect();
+    const toolbarBounds = toolbar.getBoundingClientRect();
+    // Convert the panel edges into allowed offsets so the toolbar cannot be dragged out of view.
+    toolbarDragRef.current = {
+      pointerId: event.pointerId,
+      pointerStartX: event.clientX,
+      pointerStartY: event.clientY,
+      positionStart: toolbarPosition,
+      minimumX: toolbarPosition.x + panelBounds.left - toolbarBounds.left,
+      maximumX: toolbarPosition.x + panelBounds.right - toolbarBounds.right,
+      minimumY: toolbarPosition.y + panelBounds.top - toolbarBounds.top,
+      maximumY: toolbarPosition.y + panelBounds.bottom - toolbarBounds.bottom
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setIsToolbarDragging(true);
+    event.preventDefault();
+  };
+
+  /**
+   * Moves the selection toolbar with a captured pointer while keeping it inside the PDF panel.
+   *
+   * @param event - Pointer movement associated with the active drag operation.
+   */
+  const dragToolbar = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = toolbarDragRef.current;
+    if (drag === null || drag.pointerId !== event.pointerId) {
+      return;
+    }
+
+    setToolbarPosition({
+      x: clamp(drag.positionStart.x + event.clientX - drag.pointerStartX, drag.minimumX, drag.maximumX),
+      y: clamp(drag.positionStart.y + event.clientY - drag.pointerStartY, drag.minimumY, drag.maximumY)
+    });
+  };
+
+  /**
+   * Finishes the active toolbar drag and releases its captured pointer.
+   *
+   * @param event - Pointer event ending or cancelling the drag operation.
+   */
+  const finishToolbarDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (toolbarDragRef.current?.pointerId !== event.pointerId) {
+      return;
+    }
+
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    toolbarDragRef.current = null;
+    setIsToolbarDragging(false);
+  };
+
+  /**
+   * Repositions the toolbar with arrow keys or restores its default position with Home.
+   *
+   * @param event - Keyboard event received by the toolbar itself rather than one of its buttons.
+   */
+  const moveToolbarWithKeyboard = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) {
+      return;
+    }
+
+    if (event.key === "Home") {
+      event.preventDefault();
+      setToolbarPosition({ x: 0, y: 0 });
+      return;
+    }
+
+    const distance = event.shiftKey ? 30 : 10;
+    const movement = {
+      ArrowDown: { x: 0, y: distance },
+      ArrowLeft: { x: -distance, y: 0 },
+      ArrowRight: { x: distance, y: 0 },
+      ArrowUp: { x: 0, y: -distance }
+    }[event.key];
+    if (movement === undefined) {
+      return;
+    }
+
+    const panel = pdfPanelRef.current;
+    const toolbar = selectionStatusRef.current;
+    if (panel === null || toolbar === null) {
+      return;
+    }
+
+    event.preventDefault();
+    const panelBounds = panel.getBoundingClientRect();
+    const toolbarBounds = toolbar.getBoundingClientRect();
+    // Rebase the current rectangles into offset bounds after each keyboard movement.
+    setToolbarPosition((current) => ({
+      x: clamp(
+        current.x + movement.x,
+        current.x + panelBounds.left - toolbarBounds.left,
+        current.x + panelBounds.right - toolbarBounds.right
+      ),
+      y: clamp(
+        current.y + movement.y,
+        current.y + panelBounds.top - toolbarBounds.top,
+        current.y + panelBounds.bottom - toolbarBounds.bottom
+      )
+    }));
+  };
+
+  /**
    * Creates a note and links it to the highlight for the captured passage.
    *
    * @param action - Transformation used to produce the temporary note content.
@@ -324,8 +469,20 @@ export function ArtifactWorkspace({
   }
 
   return (
-    <main className="pdf-panel">
-      <div ref={selectionStatusRef} className="selection-status" aria-live="polite">
+    <main ref={pdfPanelRef} className="pdf-panel">
+      <div
+        ref={selectionStatusRef}
+        className={`selection-status ${isToolbarDragging ? "is-dragging" : ""}`}
+        aria-label="Selection tools. Drag to move, use arrow keys to reposition, or press Home to reset."
+        aria-live="polite"
+        tabIndex={0}
+        style={{ transform: `translate(calc(-50% + ${toolbarPosition.x}px), ${toolbarPosition.y}px)` }}
+        onKeyDown={moveToolbarWithKeyboard}
+        onPointerCancel={finishToolbarDrag}
+        onPointerDown={startToolbarDrag}
+        onPointerMove={dragToolbar}
+        onPointerUp={finishToolbarDrag}
+      >
         {selectionError !== undefined
           ? <p className="selection-error">{selectionError}</p>
           : (
@@ -549,6 +706,18 @@ function readDocumentSelection(container: HTMLDivElement | null): DocumentSelect
     type: "valid",
     passage: { start, end: start + text.length, text, wordCount }
   };
+}
+
+/**
+ * Restricts a numeric value to an inclusive range.
+ *
+ * @param value - Candidate value.
+ * @param minimum - Smallest permitted value.
+ * @param maximum - Largest permitted value.
+ * @returns The value constrained between the supplied limits.
+ */
+function clamp(value: number, minimum: number, maximum: number): number {
+  return Math.min(Math.max(value, minimum), maximum);
 }
 
 /** Splits document text at highlight boundaries and merges overlapping note associations. */

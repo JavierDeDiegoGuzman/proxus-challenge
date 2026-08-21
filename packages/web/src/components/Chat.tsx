@@ -42,7 +42,7 @@ export function Chat({ project, onClose }: ChatProps) {
       </button>
 
       <header className="panel-header">
-        <h2>Chat</h2>
+        <h2>Chatea con ProxIA</h2>
       </header>
 
       <div className="chat-messages" aria-live="polite">
