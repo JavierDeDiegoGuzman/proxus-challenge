@@ -1,169 +1,111 @@
-import { useAtomRefresh } from "@effect/atom-react";
-import type { AgentMessage } from "@proxus/shared";
-import { useRef, useState } from "react";
-import { Streamdown } from "streamdown";
-import "streamdown/styles.css";
-import { artifactsQuery } from "../domain/artifacts/atoms.ts";
-import { materialsQuery } from "../domain/materials/atoms.ts";
-import { applyInvalidations, invalidationsForToolCall } from "../domain/tutor/invalidation.ts";
-import { streamTutorMessage } from "../domain/tutor/stream.ts";
+import { useState } from "react";
+import type { PdfProject } from "../App.tsx";
 
-const starterPrompts = [
-  "List my uploaded materials",
-  "Create a short quiz from my materials",
-  "Explain the hardest concept in my notes step by step"
-] as const;
+interface ChatProps {
+  readonly project: PdfProject | undefined;
+  readonly onClose: () => void;
+}
 
-export function Chat() {
-  const [messages, setMessages] = useState<readonly AgentMessage[]>([]);
+interface ChatMessage {
+  readonly id: string;
+  readonly role: "assistant" | "user";
+  readonly content: string;
+}
+
+/** Provides a lightweight, project-scoped chat using temporary demo responses. */
+export function Chat({ project, onClose }: ChatProps) {
   const [input, setInput] = useState("");
-  const [isSending, setIsSending] = useState(false);
-  const [error, setError] = useState<string | undefined>();
-  const refreshArtifacts = useAtomRefresh(artifactsQuery);
-  const refreshMaterials = useAtomRefresh(materialsQuery);
-  const pendingInvalidations = useRef<Array<ReturnType<typeof invalidationsForToolCall>>>([]);
+  const [messagesByProject, setMessagesByProject] = useState<Record<string, readonly ChatMessage[]>>({});
+  const projectKey = project?.id ?? "no-project";
+  const messages = messagesByProject[projectKey] ?? initialMessages(project);
 
-  const submit = async (nextInput: string) => {
-    const trimmed = nextInput.trim();
-    if (trimmed.length === 0 || isSending) {
+  /** Adds the user's question and a deterministic placeholder tutor response. */
+  const submit = () => {
+    const question = input.trim();
+    if (question.length === 0 || project === undefined) {
       return;
     }
 
-    setIsSending(true);
-    setError(undefined);
-    pendingInvalidations.current = [];
-
-    try {
-      for await (const event of streamTutorMessage({
-        input: trimmed,
-        messages,
-        maxSteps: 8
-      })) {
-        if (event.type === "done") {
-          continue;
-        }
-
-        const message = event.message;
-        setMessages((current) => [...current, message]);
-
-        if (message.role === "tool-call") {
-          pendingInvalidations.current.push(invalidationsForToolCall(message));
-        }
-
-        if (message.role === "tool-result") {
-          const keys = pendingInvalidations.current.shift() ?? [];
-          if (!message.isFailure) {
-            applyInvalidations(keys, {
-              refreshArtifacts,
-              refreshMaterials
-            });
-          }
-        }
-      }
-
-      setInput("");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setIsSending(false);
-    }
+    const nextMessages: readonly ChatMessage[] = [
+      ...messages,
+      { id: crypto.randomUUID(), role: "user", content: question },
+      { id: crypto.randomUUID(), role: "assistant", content: dummyReply(project, question) }
+    ];
+    setMessagesByProject((current) => ({ ...current, [projectKey]: nextMessages }));
+    setInput("");
   };
 
   return (
-    <main className="grid h-screen max-h-screen min-w-0 grid-rows-[auto_1fr_auto_auto] bg-slate-950 max-md:h-auto max-md:max-h-none">
-      <header className="flex items-center justify-between gap-4 border-slate-800 border-b px-6 py-5">
+    <aside className="side-panel chat-panel" aria-label="PDF chat">
+      <button className="panel-collapse panel-collapse-right" type="button" aria-label="Close chat panel" onClick={onClose}>
+        <span aria-hidden="true">‹</span>
+      </button>
+
+      <header className="panel-header">
         <div>
-          <p className="mb-1 font-bold text-sky-400 text-xs uppercase tracking-widest">Ephemeral session</p>
-          <h1 className="m-0 font-bold text-3xl text-slate-100">Academic tutor</h1>
+          <p className="panel-eyebrow">Ask the material</p>
+          <h2>Chat</h2>
         </div>
-        <button
-          className="rounded-full border border-slate-700 px-4 py-2 text-slate-200 hover:border-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
-          type="button"
-          onClick={() => setMessages([])}
-          disabled={messages.length === 0}
-        >
-          Clear chat
-        </button>
+        <span className="demo-badge">Demo</span>
       </header>
 
-      <section className="flex flex-col gap-4 overflow-y-auto p-6" aria-live="polite">
-        {messages.length === 0
-          ? (
-              <div className="m-auto w-full max-w-3xl text-center">
-                <h2 className="m-0 text-balance font-bold text-4xl text-slate-100 leading-tight md:text-6xl">
-                  Ask about your materials, notes, quizzes, or tests.
-                </h2>
-                <p className="mt-4 text-slate-400">The chat history lives only in browser memory. Refreshing starts over.</p>
-                <div className="mt-6 grid grid-cols-3 gap-3 max-lg:grid-cols-1">
-                  {starterPrompts.map((prompt) => (
-                    <button
-                      className="rounded-2xl border border-slate-700 bg-slate-900 p-4 text-slate-200 hover:border-sky-400"
-                      key={prompt}
-                      type="button"
-                      onClick={() => void submit(prompt)}
-                    >
-                      {prompt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )
-          : messages.map((message, index) => <MessageBubble key={index} message={message} />)}
-      </section>
-
-      {error === undefined ? null : <p className="m-0 px-6 pb-3 text-red-200">{error}</p>}
+      <div className="chat-messages" aria-live="polite">
+        {messages.map((message) => (
+          <article className={`chat-message ${message.role}`} key={message.id}>
+            {message.role === "assistant" && <span className="assistant-avatar" aria-hidden="true">P</span>}
+            <p>{message.content}</p>
+          </article>
+        ))}
+      </div>
 
       <form
-        className="grid grid-cols-[1fr_auto] gap-3 border-slate-800 border-t bg-slate-950/90 px-6 pt-4 pb-6"
+        className="chat-composer"
         onSubmit={(event) => {
           event.preventDefault();
-          void submit(input);
+          submit();
         }}
       >
+        <label className="sr-only" htmlFor="chat-question">Ask a question about this PDF</label>
         <textarea
-          className="w-full resize-y rounded-2xl border border-slate-700 bg-slate-900 px-4 py-3 text-slate-100 outline-none focus:border-transparent focus:ring-2 focus:ring-sky-400"
+          id="chat-question"
           value={input}
+          rows={2}
+          disabled={project === undefined}
+          placeholder={project?.text === undefined ? "Upload a PDF to ask questions…" : "Ask about this PDF…"}
           onChange={(event) => setInput(event.currentTarget.value)}
-          placeholder="Ask your tutor something…"
-          rows={3}
         />
-        <button
-          className="self-end rounded-full border border-slate-700 bg-slate-900 px-5 py-3 text-slate-100 hover:border-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
-          type="submit"
-          disabled={isSending || input.trim().length === 0}
-        >
-          {isSending ? "Thinking…" : "Send"}
+        <button type="submit" aria-label="Send message" disabled={input.trim().length === 0 || project === undefined}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="m5 12 14-7-4 14-3-6-7-1Z" strokeLinejoin="round" />
+          </svg>
         </button>
       </form>
-    </main>
+    </aside>
   );
 }
 
-function MessageBubble({ message }: { readonly message: AgentMessage }) {
-  if (message.role === "tool-call" || message.role === "tool-result") {
-    return (
-      <details className="w-full rounded-2xl border border-slate-800 bg-slate-950 p-4 text-slate-400">
-        <summary className="cursor-pointer">
-          {message.role === "tool-call" ? `Tool call: ${message.name}` : `Tool result: ${message.name}`}
-        </summary>
-        <pre className="mt-3 overflow-x-auto whitespace-pre-wrap text-sm">
-          {JSON.stringify(message.role === "tool-call" ? message.input : message.result, null, 2)}
-        </pre>
-      </details>
-    );
+/** Builds the initial assistant prompt for the selected project. */
+function initialMessages(project: PdfProject | undefined): readonly ChatMessage[] {
+  if (project === undefined) {
+    return [{ id: "welcome", role: "assistant", content: "Create a project to start a conversation." }];
   }
 
-  return (
-    <article className={message.role === "user"
-      ? "max-w-3xl self-end rounded-2xl border border-blue-700 bg-blue-950 p-4"
-      : "max-w-3xl self-start rounded-2xl border border-slate-800 bg-slate-900 p-4"}
-    >
-      <span className="mb-2 block font-bold text-sky-400 text-xs uppercase tracking-wide">
-        {message.role === "user" ? "You" : "Tutor"}
-      </span>
-      <div className="text-slate-100 leading-7">
-        <Streamdown>{message.content}</Streamdown>
-      </div>
-    </article>
-  );
+  if (project.text === undefined) {
+    return [{ id: "welcome", role: "assistant", content: "Upload a PDF and I’ll help you explore it." }];
+  }
+
+  return [{
+    id: "welcome",
+    role: "assistant",
+    content: `I’m ready to help with “${project.title}”. Ask for an explanation, example, or quick check.`
+  }];
+}
+
+/** Returns temporary copy that makes the future backend handoff visible in the interface. */
+function dummyReply(project: PdfProject, question: string): string {
+  if (project.text === undefined) {
+    return "Upload a PDF first so I can answer from the project material.";
+  }
+
+  return `Demo response: “${question}” relates to the main ideas in ${project.title}. A connected backend will ground this answer in the selected passages.`;
 }

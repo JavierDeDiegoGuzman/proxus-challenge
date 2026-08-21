@@ -1,380 +1,405 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type {
-  Artifact,
-  ArtifactAttempt,
-  MultipleChoiceQuestion,
-  QuestionCorrection,
-  QuizQuestion,
-  SubmitAttemptInput,
-  TestQuestion
-} from "@proxus/shared";
-import { useMemo, useState } from "react";
-import { Streamdown } from "streamdown";
-import * as AsyncResult from "effect/unstable/reactivity/AsyncResult";
-import { artifactQuery, submitArtifactAttemptAction } from "../domain/artifacts/atoms.ts";
+/// <reference types="vite/client" />
 
-type Answers = Record<string, string>;
+import { useEffect, useRef, useState } from "react";
+import { GlobalWorkerOptions, getDocument } from "pdfjs-dist";
+import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import type {
+  HighlightColor,
+  NoteAction,
+  PdfProject,
+  TextHighlight,
+  WorkspaceNote
+} from "../App.tsx";
+
+GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 interface ArtifactWorkspaceProps {
-  readonly artifactId: string | null;
+  readonly project: PdfProject | undefined;
+  readonly onCreateProject: () => void;
+  readonly onUpdateProject: (projectId: string, update: (project: PdfProject) => PdfProject) => void;
 }
 
-export function ArtifactWorkspace({ artifactId }: ArtifactWorkspaceProps) {
-  if (artifactId === null) {
-    return <EmptyWorkspace />;
-  }
-
-  return <ArtifactDetail artifactId={artifactId} />;
+interface SelectedPassage {
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
+  readonly wordCount: number;
 }
 
-function EmptyWorkspace() {
-  return (
-    <main className="h-screen min-w-0 overflow-y-auto border-slate-800 border-r bg-slate-950/60 p-6 max-md:h-auto max-md:border-r-0 max-md:border-b">
-      <div className="grid h-full place-items-center rounded-3xl border border-dashed border-slate-800 bg-slate-900/40 p-8 text-center">
-        <div>
-          <p className="mb-2 font-bold text-sky-400 text-xs uppercase tracking-widest">Practice workspace</p>
-          <h2 className="text-balance font-bold text-3xl text-slate-100">Select a note, quiz, or test from the sidebar.</h2>
-          <p className="mt-3 max-w-xl text-slate-400">Quizzes and tests can be solved directly here. The tutor chat remains available for hints and explanations.</p>
-        </div>
-      </div>
-    </main>
-  );
+interface TextSegment {
+  readonly start: number;
+  readonly end: number;
+  readonly color?: HighlightColor;
 }
 
-function ArtifactDetail({ artifactId }: { readonly artifactId: string }) {
-  const artifact = useAtomValue(artifactQuery(artifactId));
-
-  return (
-    <main className="h-screen min-w-0 overflow-y-auto border-slate-800 border-r bg-slate-950/60 p-6 max-md:h-auto max-md:border-r-0 max-md:border-b">
-      {AsyncResult.matchWithError(artifact, {
-        onInitial: () => <p className="text-slate-400">Loading artifact…</p>,
-        onError: (error) => <p className="text-red-200">{String(error)}</p>,
-        onDefect: (defect) => <p className="text-red-200">{String(defect)}</p>,
-        onSuccess: ({ value }) => <ArtifactContent artifact={value} />
-      })}
-    </main>
-  );
+interface NotesPanelProps {
+  readonly project: PdfProject | undefined;
+  readonly compact: boolean;
+  readonly onToggleCompact: () => void;
+  readonly onClose: () => void;
+  readonly onDeleteNote: (noteId: string) => void;
 }
 
-function ArtifactContent({ artifact }: { readonly artifact: Artifact }) {
-  switch (artifact.kind) {
-    case "note":
-      return <NoteViewer artifact={artifact} />;
-    case "quiz":
-    case "test":
-      return <ExerciseSolver artifact={artifact} />;
-  }
-}
+const HIGHLIGHT_COLORS: ReadonlyArray<{ readonly name: HighlightColor; readonly value: string }> = [
+  { name: "yellow", value: "#FFF176" },
+  { name: "green", value: "#B9F6CA" },
+  { name: "pink", value: "#FFB3D1" },
+  { name: "blue", value: "#A7E8F2" }
+];
 
-function NoteViewer({ artifact }: { readonly artifact: Extract<Artifact, { readonly kind: "note" }> }) {
-  return (
-    <article className="mx-auto max-w-4xl rounded-3xl border border-slate-800 bg-slate-900 p-6 shadow-2xl shadow-slate-950/30">
-      <p className="mb-2 font-bold text-sky-400 text-xs uppercase tracking-widest">Note</p>
-      <h2 className="mb-6 font-bold text-3xl text-slate-100">{artifact.title}</h2>
-      <div className="prose prose-invert max-w-none">
-        <Streamdown>{artifact.markdown}</Streamdown>
-      </div>
-    </article>
-  );
-}
+/** Displays either the PDF upload state or the selectable extracted document. */
+export function ArtifactWorkspace({ project, onCreateProject, onUpdateProject }: ArtifactWorkspaceProps) {
+  const [selectedPassage, setSelectedPassage] = useState<SelectedPassage>();
+  const [selectionError, setSelectionError] = useState<string>();
+  const [uploadError, setUploadError] = useState<string>();
+  const [isDragging, setIsDragging] = useState(false);
+  const [isReading, setIsReading] = useState(false);
+  const documentRef = useRef<HTMLDivElement>(null);
 
-function ExerciseSolver({ artifact }: { readonly artifact: Extract<Artifact, { readonly kind: "quiz" | "test" }> }) {
-  const [answers, setAnswers] = useState<Answers>({});
-  const [attempt, setAttempt] = useState<ArtifactAttempt | null>(null);
-  const [error, setError] = useState<string | undefined>();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const submitAttempt = useAtomSet(submitArtifactAttemptAction, { mode: "promise" });
+  useEffect(() => {
+    setSelectedPassage(undefined);
+    setSelectionError(undefined);
+    setUploadError(undefined);
+  }, [project?.id]);
 
-  const unansweredQuestions = useMemo(
-    () => artifact.questions.filter((question) => (answers[question.id] ?? "").trim().length === 0),
-    [answers, artifact.questions]
-  );
-
-  const setAnswer = (questionId: string, value: string) => {
-    setAnswers((current) => ({ ...current, [questionId]: value }));
-  };
-
-  const submit = async () => {
-    if (unansweredQuestions.length > 0 || isSubmitting) {
+  /** Validates and extracts the text from the first chosen PDF file. */
+  const uploadPdf = async (files: FileList | readonly File[]) => {
+    const file = files[0];
+    if (file === undefined || project === undefined) {
       return;
     }
 
-    setIsSubmitting(true);
-    setError(undefined);
+    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      setUploadError("Choose a PDF file to continue.");
+      return;
+    }
+
+    setIsReading(true);
+    setUploadError(undefined);
 
     try {
-      const payload = buildSubmitInput(artifact, answers);
-      const result = await submitAttempt(payload);
-      setAttempt(result);
+      const extracted = await extractPdfText(file);
+      if (extracted.text.trim().length === 0) {
+        throw new Error("This PDF has no selectable text. Image-only PDFs require OCR.");
+      }
+
+      onUpdateProject(project.id, (current) => ({
+        ...current,
+        title: file.name.replace(/\.pdf$/iu, ""),
+        fileName: file.name,
+        pageCount: extracted.pageCount,
+        text: extracted.text,
+        highlights: [],
+        notes: []
+      }));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setUploadError(cause instanceof Error ? cause.message : "The PDF could not be read.");
     } finally {
-      setIsSubmitting(false);
+      setIsReading(false);
     }
   };
 
+  /** Captures a selection inside the document and rejects selections over 100 words. */
+  const captureSelection = () => {
+    const nativeSelection = window.getSelection();
+    const container = documentRef.current;
+    if (nativeSelection === null || nativeSelection.rangeCount === 0 || container === null) {
+      return;
+    }
+
+    const range = nativeSelection.getRangeAt(0);
+    if (range.collapsed || !container.contains(range.commonAncestorContainer)) {
+      return;
+    }
+
+    const rawText = range.toString();
+    const text = rawText.trim();
+    if (text.length === 0) {
+      return;
+    }
+
+    const wordCount = text.split(/\s+/u).length;
+    if (wordCount > 100) {
+      setSelectedPassage(undefined);
+      setSelectionError(`Select up to 100 words. This selection contains ${wordCount}.`);
+      nativeSelection.removeAllRanges();
+      return;
+    }
+
+    const contentBeforeSelection = range.cloneRange();
+    contentBeforeSelection.selectNodeContents(container);
+    contentBeforeSelection.setEnd(range.startContainer, range.startOffset);
+    const start = contentBeforeSelection.toString().length + rawText.indexOf(text);
+
+    setSelectionError(undefined);
+    setSelectedPassage({ start, end: start + text.length, text, wordCount });
+  };
+
+  /** Applies a highlight, replacing an older highlight only where ranges overlap. */
+  const highlightSelection = (color: HighlightColor) => {
+    if (project === undefined || selectedPassage === undefined) {
+      return;
+    }
+
+    const highlight: TextHighlight = {
+      id: crypto.randomUUID(),
+      start: selectedPassage.start,
+      end: selectedPassage.end,
+      color
+    };
+    onUpdateProject(project.id, (current) => ({
+      ...current,
+      highlights: [
+        ...current.highlights.filter((item) => item.end <= highlight.start || item.start >= highlight.end),
+        highlight
+      ]
+    }));
+  };
+
+  /** Creates a note for the captured passage using the requested demo action. */
+  const createNote = (action: NoteAction) => {
+    if (project === undefined || selectedPassage === undefined) {
+      return;
+    }
+
+    const note: WorkspaceNote = {
+      id: crypto.randomUUID(),
+      action,
+      quote: selectedPassage.text,
+      content: dummyActionResult(action, selectedPassage.text)
+    };
+    onUpdateProject(project.id, (current) => ({ ...current, notes: [...current.notes, note] }));
+  };
+
+  if (project === undefined) {
+    return (
+      <main className="pdf-panel empty-project-state">
+        <div>
+          <span className="empty-state-icon" aria-hidden="true">＋</span>
+          <h2>Create your first project</h2>
+          <p>Projects keep a PDF, its highlights, notes, and chat together.</p>
+          <button className="primary-button" type="button" onClick={onCreateProject}>New project</button>
+        </div>
+      </main>
+    );
+  }
+
+  if (project.text === undefined) {
+    return (
+      <main className="pdf-panel upload-state">
+        <label
+          className={`upload-zone ${isDragging ? "is-dragging" : ""}`}
+          onDragEnter={(event) => {
+            event.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragOver={(event) => event.preventDefault()}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            setIsDragging(false);
+            void uploadPdf(event.dataTransfer.files);
+          }}
+        >
+          <input
+            type="file"
+            accept="application/pdf,.pdf"
+            disabled={isReading}
+            onChange={(event) => {
+              if (event.currentTarget.files !== null) {
+                void uploadPdf(event.currentTarget.files);
+              }
+            }}
+          />
+          <span className="upload-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+              <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v5h14v-5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
+          <p className="upload-kicker">Start studying</p>
+          <h2>Upload PDF</h2>
+          <p>{isReading ? "Extracting selectable text…" : "Drop a file here or click to browse"}</p>
+          <span className="upload-requirement">PDF · Selectable text · Stored for this session</span>
+        </label>
+        {uploadError !== undefined && <p className="upload-error" role="alert">{uploadError}</p>}
+      </main>
+    );
+  }
+
   return (
-    <article className="mx-auto max-w-4xl">
-      <header className="mb-5 rounded-3xl border border-slate-800 bg-slate-900 p-6">
-        <p className="mb-2 font-bold text-sky-400 text-xs uppercase tracking-widest">{artifact.kind}</p>
-        <h2 className="font-bold text-3xl text-slate-100">{artifact.title}</h2>
-        <p className="mt-2 text-slate-400">Answer every question, submit, and review your corrections.</p>
+    <main className="pdf-panel">
+      <header className="pdf-header">
+        <div className="min-w-0">
+          <p className="panel-eyebrow">Reading</p>
+          <h2 className="truncate">{project.fileName}</h2>
+        </div>
+        <span>{project.pageCount} pages</span>
       </header>
 
-      <div className="grid gap-4">
-        {artifact.questions.map((question, index) => (
-          <QuestionCard
-            key={question.id}
-            index={index}
-            question={question}
-            value={answers[question.id] ?? ""}
-            correction={attempt?.status === "graded" ? attempt.corrections.find((item) => item.questionId === question.id) : undefined}
-            disabled={attempt !== null}
-            onChange={(value) => setAnswer(question.id, value)}
-          />
-        ))}
+      <div className="selection-status" aria-live="polite">
+        {selectionError !== undefined
+          ? <p className="selection-error">{selectionError}</p>
+          : selectedPassage === undefined
+            ? <p>Select up to 100 words to highlight or create a note.</p>
+            : (
+                <div className="selection-toolbar">
+                  <span><strong>{selectedPassage.wordCount}</strong> words selected</span>
+                  <div className="highlight-palette" aria-label="Highlight colors">
+                    {HIGHLIGHT_COLORS.map((color) => (
+                      <button
+                        key={color.name}
+                        type="button"
+                        aria-label={`Highlight ${color.name}`}
+                        title={`Highlight ${color.name}`}
+                        style={{ backgroundColor: color.value }}
+                        onClick={() => highlightSelection(color.name)}
+                      />
+                    ))}
+                  </div>
+                  <div className="note-actions">
+                    {(["Summarize", "Expand", "Simplify"] as const).map((action) => (
+                      <button key={action} type="button" onClick={() => createNote(action)}>{action}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
       </div>
 
-      {error !== undefined && <p className="mt-4 rounded-2xl border border-red-900 bg-red-950/50 p-4 text-red-100">{error}</p>}
+      <div className="document-scroll">
+        <article className="document-page" aria-label="Extracted PDF text">
+          <div ref={documentRef} className="document-text" onMouseUp={captureSelection} onKeyUp={captureSelection}>
+            {buildTextSegments(project.text, project.highlights).map((segment) => {
+              const content = project.text?.slice(segment.start, segment.end);
+              return segment.color === undefined
+                ? <span key={`${segment.start}-${segment.end}`}>{content}</span>
+                : (
+                    <mark
+                      key={`${segment.start}-${segment.end}`}
+                      className={`highlight-${segment.color}`}
+                    >
+                      {content}
+                    </mark>
+                  );
+            })}
+          </div>
+          <footer className="document-footer">End of extracted document</footer>
+        </article>
+      </div>
+    </main>
+  );
+}
 
-      {attempt?.status === "graded" && <AttemptSummary attempt={attempt} />}
+/** Displays generated notes in full comment cards or a condensed list. */
+export function NotesPanel({ project, compact, onToggleCompact, onClose, onDeleteNote }: NotesPanelProps) {
+  const notes = project?.notes ?? [];
 
-      <footer className="sticky bottom-0 mt-6 rounded-3xl border border-slate-800 bg-slate-950/95 p-4 backdrop-blur">
-        {attempt === null
+  return (
+    <aside className={`side-panel notes-panel ${compact ? "is-compact" : ""}`} aria-label="PDF notes">
+      <button className="panel-collapse panel-collapse-left" type="button" aria-label="Close notes panel" onClick={onClose}>
+        <span aria-hidden="true">›</span>
+      </button>
+
+      <header className="panel-header">
+        <div>
+          <p className="panel-eyebrow">Study comments</p>
+          <h2>Notes <span>{notes.length}</span></h2>
+        </div>
+        <button className="mode-button" type="button" onClick={onToggleCompact}>
+          {compact ? "Expanded" : "Compact"}
+        </button>
+      </header>
+
+      <div className="notes-list">
+        {notes.length === 0
           ? (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-slate-400 text-sm">
-                  {unansweredQuestions.length === 0
-                    ? "Ready to submit."
-                    : `${unansweredQuestions.length} question${unansweredQuestions.length === 1 ? "" : "s"} unanswered.`}
-                </p>
-                <button
-                  className="rounded-full bg-sky-400 px-5 py-2 font-semibold text-slate-950 hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-50"
-                  type="button"
-                  disabled={unansweredQuestions.length > 0 || isSubmitting}
-                  onClick={submit}
-                >
-                  {isSubmitting ? "Submitting…" : `Submit ${artifact.kind}`}
-                </button>
+              <div className="notes-empty">
+                <span aria-hidden="true">✦</span>
+                <h3>No notes yet</h3>
+                <p>Select text in the PDF and choose an action.</p>
               </div>
             )
-          : (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="font-semibold text-emerald-200">Attempt graded.</p>
-                <button
-                  className="rounded-full border border-slate-700 px-5 py-2 text-slate-200 hover:border-sky-400"
-                  type="button"
-                  onClick={() => {
-                    setAnswers({});
-                    setAttempt(null);
-                    setError(undefined);
-                  }}
-                >
-                  Try again
-                </button>
-              </div>
-            )}
-      </footer>
-    </article>
-  );
-}
-
-function QuestionCard({
-  index,
-  question,
-  value,
-  correction,
-  disabled,
-  onChange
-}: {
-  readonly index: number;
-  readonly question: QuizQuestion | TestQuestion;
-  readonly value: string;
-  readonly correction: QuestionCorrection | undefined;
-  readonly disabled: boolean;
-  readonly onChange: (value: string) => void;
-}) {
-  return (
-    <section className="rounded-3xl border border-slate-800 bg-slate-900 p-5">
-      <div className="mb-4 flex items-start justify-between gap-4">
-        <div>
-          <p className="mb-2 text-slate-400 text-sm">Question {index + 1} · {question.type}</p>
-          <h3 className="font-semibold text-lg text-slate-100">{question.prompt}</h3>
-        </div>
-        {correction !== undefined && <CorrectionBadge correction={correction} />}
+          : notes.map((note, index) => (
+              <article className="note-card" key={note.id}>
+                <header>
+                  <span className="note-number">{String(index + 1).padStart(2, "0")}</span>
+                  <h3>{note.action}</h3>
+                  <button type="button" aria-label={`Delete ${note.action} note`} onClick={() => onDeleteNote(note.id)}>
+                    <TrashIcon />
+                  </button>
+                </header>
+                {!compact && <blockquote>“{note.quote}”</blockquote>}
+                <p>{note.content}</p>
+              </article>
+            ))}
       </div>
-
-      {question.type === "multiple-choice" && (
-        <MultipleChoiceInput question={question} value={value} disabled={disabled} onChange={onChange} />
-      )}
-      {question.type === "true-false" && (
-        <TrueFalseInput value={value} disabled={disabled} onChange={onChange} />
-      )}
-      {question.type === "short-answer" && (
-        <textarea
-          className="min-h-32 w-full rounded-2xl border border-slate-700 bg-slate-950 p-3 text-slate-100 outline-none focus:border-sky-400 disabled:opacity-70"
-          value={value}
-          disabled={disabled}
-          onChange={(event) => onChange(event.currentTarget.value)}
-          placeholder="Write your answer…"
-        />
-      )}
-
-      {correction !== undefined && <CorrectionDetails correction={correction} question={question} />}
-    </section>
+    </aside>
   );
 }
 
-function MultipleChoiceInput({
-  question,
-  value,
-  disabled,
-  onChange
-}: {
-  readonly question: MultipleChoiceQuestion;
-  readonly value: string;
-  readonly disabled: boolean;
-  readonly onChange: (value: string) => void;
-}) {
-  return (
-    <div className="grid gap-2">
-      {question.options.map((option) => (
-        <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-slate-800 bg-slate-950/70 p-3 hover:border-sky-500" key={option.id}>
-          <input
-            type="radio"
-            name={question.id}
-            value={option.id}
-            checked={value === option.id}
-            disabled={disabled}
-            onChange={() => onChange(option.id)}
-          />
-          <span>{option.text}</span>
-        </label>
-      ))}
-    </div>
-  );
-}
+/** Extracts readable text from every PDF page in the browser. */
+async function extractPdfText(file: File): Promise<{ readonly text: string; readonly pageCount: number }> {
+  const loadingTask = getDocument({ data: await file.arrayBuffer() });
+  const pdf = await loadingTask.promise;
+  const pages: string[] = [];
 
-function TrueFalseInput({
-  value,
-  disabled,
-  onChange
-}: {
-  readonly value: string;
-  readonly disabled: boolean;
-  readonly onChange: (value: string) => void;
-}) {
-  return (
-    <div className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
-      {([
-        ["true", "True"],
-        ["false", "False"]
-      ] as const).map(([nextValue, label]) => (
-        <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-slate-800 bg-slate-950/70 p-3 hover:border-sky-500" key={nextValue}>
-          <input
-            type="radio"
-            name={`true-false-${label}`}
-            value={nextValue}
-            checked={value === nextValue}
-            disabled={disabled}
-            onChange={() => onChange(nextValue)}
-          />
-          <span>{label}</span>
-        </label>
-      ))}
-    </div>
-  );
-}
-
-function AttemptSummary({ attempt }: { readonly attempt: Extract<ArtifactAttempt, { readonly status: "graded" }> }) {
-  return (
-    <section className="mt-6 rounded-3xl border border-emerald-900 bg-emerald-950/30 p-5">
-      <p className="font-bold text-emerald-200 text-xl">Score: {attempt.score} / {attempt.maxScore}</p>
-      <p className="mt-1 text-emerald-100/80">{attempt.summary}</p>
-    </section>
-  );
-}
-
-function CorrectionBadge({ correction }: { readonly correction: QuestionCorrection }) {
-  if (correction.questionType === "short-answer") {
-    return <span className="rounded-full bg-sky-950 px-3 py-1 font-semibold text-sky-200 text-sm">{correction.score}/{correction.maxScore}</span>;
-  }
-
-  return correction.correct
-    ? <span className="rounded-full bg-emerald-950 px-3 py-1 font-semibold text-emerald-200 text-sm">Correct</span>
-    : <span className="rounded-full bg-red-950 px-3 py-1 font-semibold text-red-200 text-sm">Review</span>;
-}
-
-function CorrectionDetails({
-  correction,
-  question
-}: {
-  readonly correction: QuestionCorrection;
-  readonly question: QuizQuestion | TestQuestion;
-}) {
-  return (
-    <div className="mt-4 rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm">
-      {correction.questionType === "multiple-choice" && question.type === "multiple-choice" && (
-        <>
-          <p className="text-slate-300">Correct answer: <strong>{optionText(question, correction.correctOptionId)}</strong></p>
-          <p className="mt-2 text-slate-400">{correction.explanation}</p>
-        </>
-      )}
-      {correction.questionType === "true-false" && (
-        <>
-          <p className="text-slate-300">Correct answer: <strong>{correction.correctAnswer ? "True" : "False"}</strong></p>
-          <p className="mt-2 text-slate-400">{correction.explanation}</p>
-        </>
-      )}
-      {correction.questionType === "short-answer" && (
-        <p className="text-slate-300">{correction.feedback}</p>
-      )}
-    </div>
-  );
-}
-
-const optionText = (question: MultipleChoiceQuestion, optionId: string) =>
-  question.options.find((option) => option.id === optionId)?.text ?? optionId;
-
-function buildSubmitInput(
-  artifact: Extract<Artifact, { readonly kind: "quiz" | "test" }>,
-  answers: Answers
-): SubmitAttemptInput {
-  const builtAnswers = artifact.questions.map((question) => {
-    const value = answers[question.id] ?? "";
-    switch (question.type) {
-      case "multiple-choice":
-        return {
-          questionType: "multiple-choice" as const,
-          questionId: question.id,
-          selectedOptionId: value
-        };
-      case "true-false":
-        return {
-          questionType: "true-false" as const,
-          questionId: question.id,
-          answer: value === "true"
-        };
-      case "short-answer":
-        return {
-          questionType: "short-answer" as const,
-          questionId: question.id,
-          answer: value
-        };
+  try {
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+      const page = await pdf.getPage(pageNumber);
+      const content = await page.getTextContent();
+      const text = content.items
+        .map((item) => "str" in item ? `${item.str}${item.hasEOL ? "\n" : " "}` : "")
+        .join("")
+        .replace(/[ \t]+\n/gu, "\n")
+        .replace(/ {2,}/gu, " ")
+        .trim();
+      pages.push(`Page ${pageNumber}\n\n${text}`);
     }
-  });
 
-  if (artifact.kind === "quiz") {
-    return {
-      artifactKind: "quiz",
-      artifactId: artifact.id,
-      answers: builtAnswers.filter((answer) => answer.questionType !== "short-answer")
-    };
+    return { text: pages.join("\n\n"), pageCount: pdf.numPages };
+  } finally {
+    await loadingTask.destroy();
+  }
+}
+
+/** Converts stored non-overlapping highlights into renderable text segments. */
+function buildTextSegments(text: string, highlights: readonly TextHighlight[]): readonly TextSegment[] {
+  const segments: TextSegment[] = [];
+  let cursor = 0;
+
+  for (const highlight of [...highlights].sort((left, right) => left.start - right.start)) {
+    if (cursor < highlight.start) {
+      segments.push({ start: cursor, end: highlight.start });
+    }
+    segments.push({ start: highlight.start, end: highlight.end, color: highlight.color });
+    cursor = highlight.end;
   }
 
-  return {
-    artifactKind: "test",
-    artifactId: artifact.id,
-    answers: builtAnswers
-  };
+  if (cursor < text.length) {
+    segments.push({ start: cursor, end: text.length });
+  }
+
+  return segments;
+}
+
+/** Produces temporary copy for note actions until backend generation is connected. */
+function dummyActionResult(action: NoteAction, passage: string): string {
+  const preview = passage.length > 150 ? `${passage.slice(0, 147)}…` : passage;
+
+  switch (action) {
+    case "Summarize":
+      return `In short: ${preview}`;
+    case "Expand":
+      return `A fuller explanation would connect this idea to its context, causes, and practical implications: ${preview}`;
+    case "Simplify":
+      return `Put simply, the passage says: ${preview}`;
+  }
+}
+
+/** Renders the trash icon for note deletion. */
+function TrashIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13M10 11v5m4-5v5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
 }
