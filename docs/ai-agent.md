@@ -13,7 +13,7 @@ El tutor ayuda a estudiar usando materiales locales y creando artefactos de apre
 - `packages/server/src/domain/agents/academic-tutor.ts`
 - `packages/server/src/domain/agents/academic-tutor/tutor-chat-service.ts`
 - `packages/server/src/domain/agents/harness/session.ts`
-- `packages/server/src/domain/agents/gemini.ts`
+- `packages/server/src/domain/agents/openrouter.ts`
 
 Skills:
 
@@ -32,7 +32,7 @@ El modelo no recibe acceso directo a todo el backend. El harness le expone tools
 - `load_skill({ name })`: carga instrucciones para una capacidad.
 - `cli({ command })`: ejecuta comandos permitidos.
 
-Las skills no son tools. Si Gemini intenta llamar una skill como tool, el adapter redirige esa llamada a `load_skill` cuando puede.
+Las skills no son tools. El modelo debe llamar a `load_skill` antes de usar las instrucciones de una skill.
 
 ## Comandos disponibles
 
@@ -54,13 +54,13 @@ artifacts attempts [artifactId]
 artifacts grade <attemptId>
 ```
 
-`materials view` puede devolver imágenes de páginas para llamadas multimodales a Gemini.
+`materials view` puede devolver imágenes de páginas para llamadas multimodales al modelo configurado.
 
 ## Flujo de chat
 
 1. La web envía mensajes a `/api/tutor/chat/stream`.
 2. El server crea/continúa una sesión del tutor.
-3. Gemini responde con texto o function calls.
+3. El modelo de OpenRouter responde con texto o function calls.
 4. El harness ejecuta tools permitidas y añade resultados a la conversación.
 5. La web recibe eventos NDJSON:
    - `{ type: "message", message }`
@@ -70,8 +70,8 @@ artifacts grade <attemptId>
 ## Configuración
 
 ```env
-GOOGLE_GENERATIVE_AI_API_KEY=...
-GEMINI_MODEL=gemini-2.5-flash
+OPENROUTER_API_KEY=...
+OPENROUTER_MODEL=openrouter/free
 ```
 
 ## Buenas prácticas al tocar AI

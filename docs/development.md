@@ -7,7 +7,7 @@
 - Poppler si vas a trabajar con PDFs:
   - macOS: `brew install poppler`
   - comandos esperados: `pdfinfo`, `pdftoppm`
-- Google Gemini API key si vas a probar AI.
+- OpenRouter API key si vas a probar AI.
 
 ## Setup
 
@@ -19,8 +19,8 @@ cp .env.example .env
 Edita `.env`:
 
 ```env
-GOOGLE_GENERATIVE_AI_API_KEY=...
-GEMINI_MODEL=gemini-2.5-flash
+OPENROUTER_API_KEY=...
+OPENROUTER_MODEL=openrouter/free
 PORT=3000
 WEB_PORT=5173
 PROXUS_API_URL=http://localhost:3000
@@ -77,7 +77,7 @@ Instala Poppler y reinicia el proceso del server.
 
 El server valida dependencias críticas al arrancar:
 
-- `GOOGLE_GENERATIVE_AI_API_KEY` debe existir y no estar vacía.
+- `OPENROUTER_API_KEY` debe existir.
 - `pdfinfo` y `pdftoppm` deben estar disponibles en `PATH`.
 
 Esto es intencional: preferimos fallar temprano antes que levantar una app que fallará al primer uso de AI/PDF.
@@ -87,8 +87,8 @@ Esto es intencional: preferimos fallar temprano antes que levantar una app que f
 Comprueba:
 
 - `.env` existe en la raíz,
-- `GOOGLE_GENERATIVE_AI_API_KEY` es válida,
-- `GEMINI_MODEL` apunta a un modelo disponible.
+- `OPENROUTER_API_KEY` es válida,
+- `OPENROUTER_MODEL` apunta a un modelo disponible.
 
 ### La web no refresca artifacts tras crear uno
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0 - 2026-08-22
+
+### Changed
+
+- Routed AI model access through OpenRouter with free inference by default and configurable model selection.
+
+### Removed
+
+- Removed the direct Google Gemini integration and its API key requirement.
+
 ## 1.2.1 - 2026-08-22
 
 ### Added

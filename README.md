@@ -8,11 +8,11 @@ El objetivo del repo no es ser una app cerrada, sino una base razonable para que
 
 - Monorepo con `pnpm` workspaces.
 - Runtime backend: Node.js.
-- Backend: TypeScript, Effect v4 beta, Effect HTTP API, Gemini.
+- Backend: TypeScript, Effect v4 beta, Effect HTTP API, OpenRouter.
 - Frontend: React 19, Vite, Tailwind v4, `@effect/atom-react`.
 - Contratos compartidos: `packages/shared`.
 - Persistencia local simple: filesystem bajo `packages/server/.data` (`.data` está ignorado por git).
-- PDFs: Poppler (`pdfinfo`, `pdftoppm`) para renderizar páginas que Gemini puede analizar como imágenes.
+- PDFs: Poppler (`pdfinfo`, `pdftoppm`) para renderizar páginas que el modelo multimodal puede analizar como imágenes.
 
 ## Estructura
 
@@ -21,7 +21,6 @@ packages/
   shared/      # Schemas y contratos HTTP compartidos entre server y web
   server/      # Backend Node + Effect, tutor agent, materiales y artifacts
   web/         # App React + proxy /api hacia el backend
-  ai-google/   # Integración local con Gemini para Effect AI
 
 docs/
   getting-started.md  # Cómo orientarse en la repo y añadir PDFs locales
@@ -42,7 +41,7 @@ Requisitos:
 - Node.js 20+.
 - pnpm instalado.
 - Poppler instalado (`pdfinfo` y `pdftoppm`) si quieres usar PDFs.
-- Una API key de Google Gemini para probar el agente AI.
+- Una API key de OpenRouter para probar el agente AI.
 
 Instala dependencias:
 
@@ -54,7 +53,7 @@ Configura entorno:
 
 ```bash
 cp .env.example .env
-# edita GOOGLE_GENERATIVE_AI_API_KEY
+# edita OPENROUTER_API_KEY
 ```
 
 Arranca backend + frontend:

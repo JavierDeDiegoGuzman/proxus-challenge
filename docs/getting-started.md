@@ -9,7 +9,6 @@ packages/
   shared/      # Contratos HTTP y schemas compartidos
   server/      # API, agent, tools, materiales y artifacts
   web/         # UI React + Vite
-  ai-google/   # Integración Gemini para Effect AI
 
 docs/          # Documentación del challenge y decisiones operativas
 ```
@@ -33,10 +32,10 @@ cp .env.example .env
 Edita `.env` y añade al menos:
 
 ```env
-GOOGLE_GENERATIVE_AI_API_KEY=...
+OPENROUTER_API_KEY=...
 ```
 
-Puedes obtener una API key de Gemini en Google AI Studio: <https://aistudio.google.com>.
+Puedes obtener una API key en OpenRouter: <https://openrouter.ai/settings/keys>.
 
 Si vas a usar PDFs, instala Poppler:
 

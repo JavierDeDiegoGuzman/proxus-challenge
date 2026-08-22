@@ -17,7 +17,7 @@ pnpm --filter @proxus/server run typecheck
 
 ## Evals / smoke tests AI
 
-Requieren `.env` con `GOOGLE_GENERATIVE_AI_API_KEY`.
+Requieren `.env` con `OPENROUTER_API_KEY`.
 
 ```bash
 pnpm --filter @proxus/server run eval:tutor:artifact-authoring

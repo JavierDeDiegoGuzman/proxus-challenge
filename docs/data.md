@@ -38,7 +38,7 @@ materials list
 materials view <materialId> <pages>
 ```
 
-`materials view` renderiza páginas como imágenes para Gemini multimodal.
+`materials view` renderiza páginas como imágenes para el modelo multimodal configurado.
 
 ## Artifacts
 

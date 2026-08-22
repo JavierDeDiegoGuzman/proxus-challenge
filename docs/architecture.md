@@ -26,7 +26,7 @@ flowchart LR
     end
 
     subgraph Infra["Infrastructure adapters"]
-      GeminiAdapter["Gemini adapter"]
+      OpenRouterAdapter["OpenRouter adapter"]
       PopplerService["PopplerPdfService"]
       FileMaterials["FileMaterialRepository"]
       FileArtifacts["FileArtifactRepository"]
@@ -35,7 +35,7 @@ flowchart LR
   end
 
   subgraph External["External"]
-    Gemini["Google Gemini"]
+    OpenRouter["OpenRouter"]
     Poppler["Poppler CLI"]
   end
 
@@ -58,13 +58,13 @@ flowchart LR
   Harness --> Materials
   Harness --> Artifacts
 
-  Harness --> GeminiAdapter
+  Harness --> OpenRouterAdapter
   Materials --> FileMaterials
   Materials --> PopplerService
   Artifacts --> FileArtifacts
   Harness --> FileSessions
 
-  GeminiAdapter --> Gemini
+  OpenRouterAdapter --> OpenRouter
   PopplerService --> Poppler
   FileMaterials --> PDFs
   FileArtifacts --> ArtifactJson
@@ -77,7 +77,6 @@ El repo está organizado como monorepo `pnpm`:
 - `packages/shared`: contratos de API y schemas compartidos.
 - `packages/server`: dominio, infraestructura y transporte HTTP.
 - `packages/web`: UI React y estado cliente.
-- `packages/ai-google`: integración local de Google AI para Effect.
 
 ## Dirección de dependencias
 
@@ -85,7 +84,7 @@ El repo está organizado como monorepo `pnpm`:
 flowchart TD
   Web["packages/web"] --> Shared["packages/shared"]
   Server["packages/server"] --> Shared
-  Server --> AiGoogle["packages/ai-google"]
+  Server --> AiOpenRouter["@effect/ai-openrouter"]
 
   Shared -. "no depende de" .-> Web
   Shared -. "no depende de" .-> Server
@@ -131,7 +130,7 @@ flowchart TB
   end
 
   subgraph Infra["Infrastructure layer"]
-    Gemini["domain/agents/gemini.ts\nGemini LanguageModel adapter"]
+    OpenRouterModel["domain/agents/openrouter.ts\nOpenRouter LanguageModel adapter"]
     FileMaterials["infra/materials\nFileMaterialRepository"]
     Poppler["infra/materials\nPopplerPdfService"]
     FileArtifacts["infra/artifacts\nFileArtifactRepository"]
@@ -140,7 +139,7 @@ flowchart TB
   end
 
   subgraph External["External systems"]
-    Google["Google Gemini API"]
+    OpenRouter["OpenRouter API"]
     PopplerCli["pdfinfo / pdftoppm"]
     Data["packages/server/.data"]
   end
@@ -157,7 +156,7 @@ flowchart TB
   Harness --> MaterialsDomain
   Harness --> ArtifactsDomain
 
-  Gemini --> Google
+  OpenRouterModel --> OpenRouter
   FileMaterials --> Data
   FileMaterials --> Poppler
   Poppler --> PopplerCli
@@ -197,11 +196,11 @@ Archivos principales:
 - `packages/server/src/infra/artifacts/file-artifact-repository.ts`
 - `packages/server/src/infra/materials/file-material-repository.ts`
 - `packages/server/src/infra/materials/poppler-pdf-service.ts`
-- `packages/server/src/domain/agents/gemini.ts`
+- `packages/server/src/domain/agents/openrouter.ts`
 
-Esta capa implementa los puertos del dominio usando tecnología concreta: archivos JSON, PDFs locales, comandos Poppler, Gemini y servicios de Node.
+Esta capa implementa los puertos del dominio usando tecnología concreta: archivos JSON, PDFs locales, comandos Poppler, OpenRouter y servicios de Node.
 
-Nota: `gemini.ts` está bajo `domain/agents` por cercanía al agente, pero conceptualmente actúa como adapter de infraestructura para `LanguageModel`. Es una de las zonas que un candidato podría reorganizar si quiere dejar las capas más limpias.
+Nota: `openrouter.ts` está bajo `domain/agents` por cercanía al agente, pero conceptualmente actúa como adapter de infraestructura para `LanguageModel`. Es una de las zonas que un candidato podría reorganizar si quiere dejar las capas más limpias.
 
 ### Regla práctica
 
@@ -231,7 +230,7 @@ sequenceDiagram
   participant API as /api/tutor/chat/stream
   participant Tutor as TutorChatService
   participant Harness as AgentSession
-  participant Gemini
+  participant Model as OpenRouter Model
   participant CLI as Domain CLI tools
   participant Data as .data
 
@@ -239,14 +238,14 @@ sequenceDiagram
   Web->>API: POST messages
   API->>Tutor: streamMessage(input)
   Tutor->>Harness: continue session
-  Harness->>Gemini: prompt + available tools
-  Gemini-->>Harness: functionCall(load_skill / cli)
+  Harness->>Model: prompt + available tools
+  Model-->>Harness: functionCall(load_skill / cli)
   Harness->>CLI: execute command
   CLI->>Data: read/write materials/artifacts
   Data-->>CLI: result
   CLI-->>Harness: tool result
-  Harness->>Gemini: continue with tool result
-  Gemini-->>Harness: final answer
+  Harness->>Model: continue with tool result
+  Model-->>Harness: final answer
   Harness-->>API: AgentMessage events
   API-->>Web: NDJSON message/done
 ```

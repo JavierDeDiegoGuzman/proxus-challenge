@@ -32,7 +32,7 @@ GET /api/materials/
 GET /api/materials/:id
 ```
 
-Los materiales representan PDFs disponibles para el tutor. El server puede renderizar páginas vía Poppler para que Gemini las procese como imágenes.
+Los materiales representan PDFs disponibles para el tutor. El server puede renderizar páginas vía Poppler para que el modelo configurado las procese como imágenes.
 
 ### Artifacts
 
