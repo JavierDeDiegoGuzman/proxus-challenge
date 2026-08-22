@@ -1,5 +1,5 @@
 import { Console, Context, Data, Effect, Layer, Ref, Schema } from "effect";
-import { GeminiModel } from "../../gemini.ts";
+import { OpenRouterModel } from "../../openrouter.ts";
 import { AgentSession } from "../../harness/index.ts";
 import { type AgentMessage } from "../../harness/message.ts";
 import { makeAcademicTutorHarness } from "../../academic-tutor.ts";
@@ -288,7 +288,7 @@ const toPdfMaterial = (material: MaterialFixture): PdfMaterial => ({
 const makeEvalLayer = (testCase: ArtifactAuthoringEvalCase) => Layer.mergeAll(
   InMemoryArtifactRepository,
   Layer.succeed(MaterialRepository, makeMaterialRepository(testCase.materials ?? [])),
-  GeminiModel
+  OpenRouterModel
 );
 
 const shouldCreateExpectedArtifact = (): AcceptanceCriterion => ({

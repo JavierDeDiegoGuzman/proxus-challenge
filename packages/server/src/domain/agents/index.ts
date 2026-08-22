@@ -5,7 +5,7 @@ import {
   Tool,
   Toolkit
 } from "effect/unstable/ai";
-import { GeminiModel } from "./gemini.ts";
+import { OpenRouterModel } from "./openrouter.ts";
 
 const Sum = Tool.make("sum", {
   description: "Add two numbers",
@@ -41,7 +41,7 @@ export const sumAgent = Effect.gen(function* () {
 
   return result;
 }).pipe(
-  Effect.provide(Layer.mergeAll(SumToolkitLive, GeminiModel))
+  Effect.provide(Layer.mergeAll(SumToolkitLive, OpenRouterModel))
 );
 
 if (import.meta.main) {

@@ -2,7 +2,7 @@ import { Console, Effect, Layer, Stream } from "effect";
 import { Model as AiModel } from "effect/unstable/ai";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { SessionRepository, AgentHarness, AgentSession } from "./harness/index.ts";
-import { GeminiModel } from "./gemini.ts";
+import { OpenRouterModel } from "./openrouter.ts";
 import { FileSessionRepository } from "../../infra/agents/file-session-repository.ts";
 import { MaterialRepository } from "../materials/material.ts";
 import { ArtifactRepository } from "../artifacts/artifact.ts";
@@ -78,7 +78,7 @@ export const academicTutorAgent = Effect.gen(function* () {
   return output;
 }).pipe(
   Effect.provide(Layer.mergeAll(
-    GeminiModel,
+    OpenRouterModel,
     FileSessionRepository.layer(".data/agent-sessions").pipe(
       Layer.provide(NodeServices.layer)
     ),

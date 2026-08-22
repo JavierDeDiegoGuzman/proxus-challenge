@@ -3,7 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Model as AiModel } from "effect/unstable/ai";
 import * as AgentCli from "./harness/index.ts";
 import { AgentHarness, AgentSession, AgentSkill, SessionRepository } from "./harness/index.ts";
-import { GeminiModel } from "./gemini.ts";
+import { OpenRouterModel } from "./openrouter.ts";
 import { FileSessionRepository } from "../../infra/agents/file-session-repository.ts";
 
 const MathArgs = {
@@ -153,7 +153,7 @@ export const mathAgent2 = Effect.gen(function* () {
 }).pipe(
   Effect.provide(Layer.mergeAll(
     MathHarness.layer,
-    GeminiModel,
+    OpenRouterModel,
     FileSessionRepository.layer(".data/agent-sessions").pipe(
       Layer.provide(NodeServices.layer)
     )

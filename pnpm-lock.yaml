@@ -32,6 +32,9 @@ importers:
       '@effect/ai-google':
         specifier: workspace:*
         version: link:../ai-google
+      '@effect/ai-openrouter':
+        specifier: 4.0.0-beta.83
+        version: 4.0.0-beta.83(effect@4.0.0-beta.83)
       '@effect/platform-node':
         specifier: 4.0.0-beta.83
         version: 4.0.0-beta.83(effect@4.0.0-beta.83)(ioredis@5.11.1)
@@ -101,6 +104,11 @@ packages:
 
   '@chevrotain/types@11.1.2':
     resolution: {integrity: sha512-U+HFai5+zmJCkK86QsaJtoITlboZHBqrVketcO2ROv865xfCMSFpELQoz1GkX5GzME8pTa+3kbKrZHQtI0gdbw==}
+
+  '@effect/ai-openrouter@4.0.0-beta.83':
+    resolution: {integrity: sha512-KSWu5SkjO7aoLeGLOwVOcTBtXBSOwUvU8j9NwyxOAIzJspmGHwhBA4dLgtIg3McmUySC/KUC0UbwWxQsq2z7Fw==}
+    peerDependencies:
+      effect: ^4.0.0-beta.83
 
   '@effect/atom-react@4.0.0-beta.83':
     resolution: {integrity: sha512-Vpk90KP32fKxTgDbQPwgI9o4DzPUwxRVVf1wzlHHq7p4GgxGKEKJNGkKcinH9Br2MJB2JItaIs6cluFnlszxBw==}
@@ -1820,6 +1828,10 @@ snapshots:
   '@braintree/sanitize-url@7.1.2': {}
 
   '@chevrotain/types@11.1.2': {}
+
+  '@effect/ai-openrouter@4.0.0-beta.83(effect@4.0.0-beta.83)':
+    dependencies:
+      effect: 4.0.0-beta.83
 
   '@effect/atom-react@4.0.0-beta.83(effect@4.0.0-beta.83)(react@19.2.7)(scheduler@0.27.0)':
     dependencies:
