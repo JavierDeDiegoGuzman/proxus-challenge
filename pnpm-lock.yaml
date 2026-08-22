@@ -21,17 +21,8 @@ importers:
         specifier: ^5
         version: 5.9.3
 
-  packages/ai-google:
-    dependencies:
-      effect:
-        specifier: 4.0.0-beta.83
-        version: 4.0.0-beta.83
-
   packages/server:
     dependencies:
-      '@effect/ai-google':
-        specifier: workspace:*
-        version: link:../ai-google
       '@effect/ai-openrouter':
         specifier: 4.0.0-beta.83
         version: 4.0.0-beta.83(effect@4.0.0-beta.83)
