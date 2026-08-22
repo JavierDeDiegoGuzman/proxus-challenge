@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0 - 2026-08-22
+
+### Added
+
+- Added a containerized PDF processor that returns normalized page text with stable UTF-16 offsets.
+
 ## 1.3.0 - 2026-08-22
 
 ### Changed
