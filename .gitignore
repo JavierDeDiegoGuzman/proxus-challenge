@@ -32,6 +32,11 @@ report.*.json
 .turbo/
 .vite/
 .bun/
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+*.py[cod]
+.venv/
 *.tsbuildinfo
 .tmp*
 
