@@ -16,6 +16,7 @@ export interface AgentResponse {
 export class AgentExecutionError extends Data.TaggedError("AgentExecutionError")<{
   readonly cause: unknown;
 }> {
+  /** Returns the stable public message without exposing the provider failure stored in `cause`. */
   override get message(): string {
     return "The AI agent is unavailable.";
   }

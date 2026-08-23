@@ -25,6 +25,7 @@ export const TutorChatServiceLive = Layer.effect(
   Effect.gen(function* () {
     const agent = yield* AgentService;
 
+    /** Adds the fixed tutor instructions while preserving provider-neutral conversation history. */
     const agentInput = (input: TutorChatRequest) => ({
       input: input.input,
       messages: input.messages,

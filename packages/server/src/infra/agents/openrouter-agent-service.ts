@@ -21,9 +21,10 @@ interface OpenRouterAgentServiceOptions {
   readonly timeoutMs: number;
 }
 
+/** Wraps an OpenRouter or stream failure in the provider-neutral Effect error type. */
 const executionError = (cause: unknown) => new AgentExecutionError({ cause });
 
-/** Converts persisted provider-neutral messages into OpenRouter chat input. */
+/** Converts persisted provider-neutral history and the new user input into OpenRouter items. */
 function toOpenRouterInput(messages: readonly AgentMessage[], input: string) {
   const history: ChatMessages[] = messages.map((message): ChatMessages => {
     switch (message.role) {
@@ -43,6 +44,7 @@ function toOpenRouterInput(messages: readonly AgentMessage[], input: string) {
     }
   });
 
+  // The SDK declaration widens this result to InputsUnion, although array input always maps to items.
   return fromChatMessages([
     ...history,
     { role: "user", content: input }
@@ -96,6 +98,7 @@ function streamMessages(
         while (true) {
           const next = yield* Effect.tryPromise({
             try: (signal) => {
+              // Link Effect interruption to the SDK request while the iterator promise is pending.
               const abort = () => controller.abort(signal.reason);
               signal.addEventListener("abort", abort, { once: true });
 
@@ -120,6 +123,7 @@ function streamMessages(
         }
       }),
       ({ controller, iterator, result }) => Effect.sync(() => {
+        // Abort synchronously, then start cleanup without waiting on a stalled provider iterator.
         controller.abort();
         void result.cancel().catch(() => undefined);
         void iterator.return?.().catch(() => undefined);
