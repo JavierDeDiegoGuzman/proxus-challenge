@@ -2,6 +2,7 @@
 
 import { useAtomSet } from "@effect/atom-react";
 import {
+  Fragment,
   useEffect,
   useRef,
   useState,
@@ -449,7 +450,7 @@ export function ArtifactWorkspace({
     );
   }
 
-  if (project.text === undefined) {
+  if (project.text === undefined || project.pages === undefined) {
     return (
       <main className="pdf-panel upload-state">
         <label
@@ -500,6 +501,9 @@ export function ArtifactWorkspace({
       </main>
     );
   }
+
+  const documentText = project.text;
+  const documentPages = project.pages;
 
   return (
     <main ref={pdfPanelRef} className="pdf-panel">
@@ -559,39 +563,63 @@ export function ArtifactWorkspace({
       </div>
 
       <div className="document-scroll">
-        <article className="document-page" aria-label="Extracted PDF text">
-          <div
-            ref={documentRef}
-            className="document-text"
-            onPointerUp={highlightCurrentSelection}
-            onKeyUp={highlightCurrentSelection}
-          >
-            {buildTextSegments(project.text, project.highlights).map((segment) => {
-              const content = project.text?.slice(segment.start, segment.end);
-              return segment.color === undefined
-                ? <span key={`${segment.start}-${segment.end}`}>{content}</span>
-                : (
-                    <mark
-                      key={`${segment.start}-${segment.end}`}
-                      className={`highlight-${segment.color} ${segment.noteIds.length > 0 ? "has-notes" : ""}`}
-                      role={segment.noteIds.length > 0 ? "button" : undefined}
-                      tabIndex={segment.noteIds.length > 0 ? 0 : undefined}
-                      aria-label={segment.noteIds.length > 0 ? `Open ${segment.noteIds.length} associated note${segment.noteIds.length === 1 ? "" : "s"}` : undefined}
-                      onClick={() => onOpenNotes(segment.noteIds)}
-                      onKeyDown={(event) => {
-                        if (segment.noteIds.length > 0 && (event.key === "Enter" || event.key === " ")) {
-                          event.preventDefault();
-                          onOpenNotes(segment.noteIds);
-                        }
-                      }}
-                    >
-                      {content}
-                    </mark>
-                  );
-            })}
-          </div>
-          <footer className="document-footer">End of extracted document</footer>
-        </article>
+        <div
+          ref={documentRef}
+          className="document-pages"
+          aria-label="Extracted PDF text"
+          onPointerUp={highlightCurrentSelection}
+          onKeyUp={highlightCurrentSelection}
+        >
+          {documentPages.map((page, index) => {
+            const previousPage = documentPages[index - 1];
+            // Keep the canonical separator as a text node between visual pages so global offsets remain exact.
+            const separator = previousPage === undefined
+              ? ""
+              : documentText.slice(previousPage.endOffset, page.startOffset);
+
+            return (
+              <Fragment key={page.pageNumber}>
+                {separator}
+                <article
+                  className="document-page"
+                  aria-label={`Page ${page.pageNumber}`}
+                  data-page-label={`Page ${page.pageNumber}`}
+                >
+                  <div className="document-text">
+                    {buildTextSegments(
+                      documentText,
+                      project.highlights,
+                      page.startOffset,
+                      page.endOffset
+                    ).map((segment) => {
+                      const content = documentText.slice(segment.start, segment.end);
+                      return segment.color === undefined
+                        ? <span key={`${segment.start}-${segment.end}`}>{content}</span>
+                        : (
+                            <mark
+                              key={`${segment.start}-${segment.end}`}
+                              className={`highlight-${segment.color} ${segment.noteIds.length > 0 ? "has-notes" : ""}`}
+                              role={segment.noteIds.length > 0 ? "button" : undefined}
+                              tabIndex={segment.noteIds.length > 0 ? 0 : undefined}
+                              aria-label={segment.noteIds.length > 0 ? `Open ${segment.noteIds.length} associated note${segment.noteIds.length === 1 ? "" : "s"}` : undefined}
+                              onClick={() => onOpenNotes(segment.noteIds)}
+                              onKeyDown={(event) => {
+                                if (segment.noteIds.length > 0 && (event.key === "Enter" || event.key === " ")) {
+                                  event.preventDefault();
+                                  onOpenNotes(segment.noteIds);
+                                }
+                              }}
+                            >
+                              {content}
+                            </mark>
+                          );
+                    })}
+                  </div>
+                </article>
+              </Fragment>
+            );
+          })}
+        </div>
       </div>
     </main>
   );
@@ -743,16 +771,30 @@ function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(Math.max(value, minimum), maximum);
 }
 
-/** Splits document text at highlight boundaries and merges overlapping note associations. */
-function buildTextSegments(text: string, highlights: readonly TextHighlight[]): readonly TextSegment[] {
+/**
+ * Splits a bounded part of the canonical document at highlight boundaries.
+ *
+ * @param text - Complete canonical document text.
+ * @param highlights - Document-level highlighted ranges.
+ * @param rangeStart - Inclusive page start offset.
+ * @param rangeEnd - Exclusive page end offset.
+ * @returns Renderable segments restricted to the requested canonical page range.
+ */
+function buildTextSegments(
+  text: string,
+  highlights: readonly TextHighlight[],
+  rangeStart = 0,
+  rangeEnd = text.length
+): readonly TextSegment[] {
   const boundaries = [...new Set([
-    0,
-    text.length,
+    rangeStart,
+    rangeEnd,
     ...highlights.flatMap((highlight) => [highlight.start, highlight.end])
+      .filter((offset) => offset > rangeStart && offset < rangeEnd)
   ])].sort((left, right) => left - right);
 
   return boundaries.slice(0, -1).map((start, index) => {
-    const end = boundaries[index + 1] ?? text.length;
+    const end = boundaries[index + 1] ?? rangeEnd;
     const activeHighlights = highlights.filter((highlight) => highlight.start <= start && highlight.end >= end);
     return {
       start,

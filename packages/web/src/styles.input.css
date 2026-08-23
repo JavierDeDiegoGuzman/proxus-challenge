@@ -703,14 +703,33 @@
     padding: 5.25rem clamp(1rem, 3vw, 2.5rem) clamp(1rem, 3vw, 2.5rem);
   }
 
-  .document-page {
+  .document-pages {
+    display: grid;
     width: min(100%, 50rem);
-    min-height: 100%;
     margin: 0 auto;
+    gap: clamp(1.25rem, 3vw, 2.5rem);
+  }
+
+  .document-page {
+    display: flex;
+    min-height: clamp(24rem, 68vh, 58rem);
+    flex-direction: column;
     border: 1px solid #e0e7e5;
     background: #fff;
     padding: clamp(1.5rem, 6vw, 4.5rem);
     box-shadow: 0 14px 38px rgb(44 62 67 / 9%);
+  }
+
+  .document-page::after {
+    content: attr(data-page-label);
+    margin-top: auto;
+    padding-top: 3rem;
+    color: #73808b;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    text-align: center;
+    text-transform: uppercase;
   }
 
   .document-text {
@@ -761,18 +780,6 @@
   .document-text mark.has-notes:focus-visible {
     outline: 2px solid #2f6f73;
     outline-offset: 2px;
-  }
-
-  .document-footer {
-    margin-top: 3rem;
-    border-top: 1px solid #e0e7e5;
-    padding-top: 1rem;
-    color: #73808b;
-    font-family: ui-sans-serif, system-ui, sans-serif;
-    font-size: 0.68rem;
-    letter-spacing: 0.08em;
-    text-align: center;
-    text-transform: uppercase;
   }
 
   .upload-state,
