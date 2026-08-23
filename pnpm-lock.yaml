@@ -29,6 +29,9 @@ importers:
       '@effect/platform-node':
         specifier: 4.0.0-beta.83
         version: 4.0.0-beta.83(effect@4.0.0-beta.83)(ioredis@5.11.1)
+      '@openrouter/agent':
+        specifier: 0.9.0
+        version: 0.9.0
       '@proxus/shared':
         specifier: workspace:*
         version: link:../shared
@@ -350,6 +353,12 @@ packages:
     peerDependencies:
       '@emnapi/core': ^1.7.1
       '@emnapi/runtime': ^1.7.1
+
+  '@openrouter/agent@0.9.0':
+    resolution: {integrity: sha512-VYXRbMBbvLFwqzySZF6f52EtzMpRO356A8pasijGheNaoOgkHmOcDa6Xr4STpdoySMxCleilTvDp4AvD17+bFA==}
+
+  '@openrouter/sdk@0.13.67':
+    resolution: {integrity: sha512-kUVaFYA9Xehq67ndTk98i+tRLfYH/F6xSf/WuC8dsukBzcgBvYQydoeKw4Xe+peXG/wOVtDxukWt5SqzhbloKw==}
 
   '@oxc-project/types@0.133.0':
     resolution: {integrity: sha512-KzkdCd6Uxqnf6l3HOw1xfatAlUURA0g14cvBYFyJ5SaNOQbOUvBr9PKArcPcrNIeRsBdgcUzOGrhKveVpvOIGA==}
@@ -1729,6 +1738,9 @@ packages:
     engines: {node: '>= 14.6'}
     hasBin: true
 
+  zod@4.4.3:
+    resolution: {integrity: sha512-ytENFjIJFl2UwYglde2jchW2Hwm4GJFLDiSXWdTrJQBIN9Fcyp7n4DhxJEiWNAJMV1/BqWfW/kkg71UDcHJyTQ==}
+
   zwitch@2.0.4:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
 
@@ -1926,6 +1938,15 @@ snapshots:
       '@emnapi/runtime': 1.10.0
       '@tybys/wasm-util': 0.10.2
     optional: true
+
+  '@openrouter/agent@0.9.0':
+    dependencies:
+      '@openrouter/sdk': 0.13.67
+      zod: 4.4.3
+
+  '@openrouter/sdk@0.13.67':
+    dependencies:
+      zod: 4.4.3
 
   '@oxc-project/types@0.133.0': {}
 
@@ -3528,5 +3549,7 @@ snapshots:
   ws@8.21.0: {}
 
   yaml@2.9.0: {}
+
+  zod@4.4.3: {}
 
   zwitch@2.0.4: {}

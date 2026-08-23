@@ -10,12 +10,14 @@
     "agent:tutor": "node --env-file=../../.env --import tsx src/domain/agents/academic-tutor.ts",
     "dev": "node --env-file=../../.env --import tsx src/index.ts",
     "eval:tutor:artifact-authoring": "node --env-file=../../.env --import tsx src/domain/agents/academic-tutor/evals/artifact-authoring.eval.ts",
+    "test:openrouter-agent": "node --import tsx --test src/infra/agents/openrouter-agent-service.test.ts",
     "test:pdf-processor": "node --import tsx --test src/infra/documents/pdf-processor-client.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@effect/ai-openrouter": "4.0.0-beta.83",
     "@effect/platform-node": "4.0.0-beta.83",
+    "@openrouter/agent": "0.9.0",
     "@proxus/shared": "workspace:*",
     "effect": "4.0.0-beta.83"
   }
