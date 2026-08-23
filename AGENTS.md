@@ -49,9 +49,9 @@
 - Before presenting work as complete, audit every changed function against these documentation rules.
 
 - Write code that is readable, understandable, maintainable, and easy to modify.
-- Follow SOLID principles where applicable, without introducing unnecessary abstraction or complexity.
+- Prefer the simplest complete implementation. Apply SOLID only where it reduces current complexity; do not introduce speculative abstractions or extension points.
 - Keep functions focused on a clear responsibility and avoid unnecessary coupling between components.
-- Prefer well-maintained, established libraries that solve a problem robustly over custom implementations that duplicate existing functionality or introduce unnecessary fragility and maintenance burden.
+- Reuse existing code and framework capabilities first. Prefer standard-library or native platform APIs when they solve the requirement clearly; add a third-party dependency only when it provides concrete current value over those options.
 - Avoid excessive defensive programming. Do not add redundant validations, guards, fallbacks, or error handling for conditions that are already guaranteed by the surrounding architecture, types, or contracts.
 - Use meaningful names for variables, functions, types, interfaces, and modules.
 
@@ -110,6 +110,8 @@ Before presenting a task as complete:
 - Prefer Effect platform services (`FileSystem`, `Path`, `ChildProcessSpawner`) at infrastructure boundaries.
 - Use native `fetch`, `WebSocket`, and standard Node APIs where appropriate.
 - Keep HTTP contracts in `packages/shared`.
+- Browser application traffic must flow through the TypeScript backend under `/api`; the browser must not call internal services directly.
+- PDF extraction follows `web -> TypeScript backend -> pdf-processor`. The processor's canonical document response is the source of truth and must not be independently renormalized by the backend or frontend.
 
 ## Testing / checks
 
@@ -127,9 +129,16 @@ pnpm --filter @proxus/server run typecheck
 - Vite config lives in `packages/web/vite.config.ts`.
 - Tailwind output is generated into `packages/web/src/styles.generated.css` by package scripts.
 
+## PDF-processor microservice
+
+- A dockerized Python PDF-processor microservice lives in `services/pdf-processor`.
+- The TypeScript backend reaches it through `PDF_PROCESSOR_URL`; it must remain private to the backend and does not expose browser CORS.
+
 ## AI / local config
 
 - `.env` lives at repo root.
 - `OPENROUTER_API_KEY` is required for the server to start.
+- `PDF_PROCESSOR_URL` configures the internal processor base URL and defaults to `http://127.0.0.1:8000`.
+- `PDF_PROCESSOR_TIMEOUT_MS` bounds one synchronous extraction request and defaults to `120000`.
 - Poppler commands `pdfinfo` and `pdftoppm` are required for the server to start.
 - Local runtime data lives under `packages/server/.data` and must not be committed.
