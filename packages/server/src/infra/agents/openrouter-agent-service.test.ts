@@ -19,14 +19,18 @@ function clientWith(
 }
 
 /**
- * WHAT: Verifies that OpenRouter configuration is loaded by Effect and keeps the key redacted.
+ * WHAT: Verifies that the OpenRouter adapter reads all runtime settings through Effect Config,
+ * trims the configured model name, parses the request timeout, and keeps the API key redacted.
  *
  * HOW:
- * 1. Installs a deterministic environment-backed ConfigProvider.
- * 2. Parses the adapter configuration.
- * 3. Checks model normalization, timeout parsing, and the redacted secret value.
+ * 1. Creates an isolated ConfigProvider with a secret key, a whitespace-padded model, and a
+ *    numeric timeout so the test never depends on the process environment.
+ * 2. Evaluates OpenRouterConfig with that provider through the Effect runtime.
+ * 3. Unwraps the key only inside the assertion and verifies that its original value was retained.
+ * 4. Verifies that the model is trimmed to "test/model" and the timeout is parsed as 321 ms.
  */
 test("loads OpenRouter configuration through Effect Config", async () => {
+  // The isolated provider proves the config is read by Effect rather than process.env directly.
   const provider = ConfigProvider.fromEnv({
     env: {
       OPENROUTER_API_KEY: "secret-key",
@@ -45,12 +49,17 @@ test("loads OpenRouter configuration through Effect Config", async () => {
 });
 
 /**
- * WHAT: Verifies a basic model call and the provider-neutral conversation result.
+ * WHAT: Verifies that AgentService translates a provider-neutral conversation into one bounded
+ * OpenRouter request and reconstructs the provider-neutral response without SDK objects.
  *
  * HOW:
- * 1. Supplies a deterministic SDK result and records the adapter request.
- * 2. Runs the AgentService with existing conversation history.
- * 3. Checks the selected model, timeout, translated input, and returned messages.
+ * 1. Creates an OpenRouter test double that records the request/options and returns "New answer".
+ * 2. Runs AgentService with one previous assistant message, a new user question, and tutor
+ *    instructions.
+ * 3. Verifies that the adapter sends the configured model, instructions, and 500 ms timeout.
+ * 4. Verifies that prior history precedes the new user message in the OpenRouter input.
+ * 5. Verifies that output, newMessages, and complete messages contain only domain message shapes
+ *    and preserve the expected conversation order.
  */
 test("executes a basic OpenRouter model request", async () => {
   let receivedRequest: Record<string, unknown> = {};
@@ -73,6 +82,7 @@ test("executes a basic OpenRouter model request", async () => {
     instructions: "Tutor clearly."
   }));
 
+  // These assertions cover the provider boundary independently from the returned domain result.
   assert.equal(receivedRequest.model, "test/model");
   assert.equal(receivedRequest.instructions, "Tutor clearly.");
   assert.equal(receivedOptions.timeoutMs, 500);
@@ -80,6 +90,7 @@ test("executes a basic OpenRouter model request", async () => {
     { role: "assistant", content: "Earlier answer" },
     { role: "user", content: "New question" }
   ]);
+  // The service must not expose the captured OpenRouter request or any other SDK-specific value.
   assert.deepEqual(response, {
     output: "New answer",
     newMessages: [
@@ -95,12 +106,14 @@ test("executes a basic OpenRouter model request", async () => {
 });
 
 /**
- * WHAT: Verifies that rejected SDK promises remain typed Effect failures.
+ * WHAT: Verifies that a rejected OpenRouter model call fails through Effect with the stable
+ * AgentExecutionError type and does not expose the provider's diagnostic text as its message.
  *
  * HOW:
- * 1. Makes the SDK result reject instead of returning model text.
- * 2. Flips the AgentService effect to observe its failure channel.
- * 3. Checks the stable domain error tag and generic public message.
+ * 1. Creates an OpenRouter result whose getText promise rejects with "provider details".
+ * 2. Executes a basic AgentService request and flips the Effect to inspect the typed failure.
+ * 3. Verifies the AgentExecutionError tag so callers can handle the failure deterministically.
+ * 4. Verifies the generic unavailable message so infrastructure details are not surfaced.
  */
 test("maps OpenRouter failures to AgentExecutionError", async () => {
   const service = makeOpenRouterAgentService({
@@ -113,6 +126,7 @@ test("maps OpenRouter failures to AgentExecutionError", async () => {
     timeoutMs: 500
   });
 
+  // Effect.flip exposes the typed failure as a success value without weakening the service API.
   const error = await Effect.runPromise(Effect.flip(service.run({ input: "Hello" })));
 
   assert.equal(error._tag, "AgentExecutionError");
@@ -120,12 +134,15 @@ test("maps OpenRouter failures to AgentExecutionError", async () => {
 });
 
 /**
- * WHAT: Verifies streaming snapshots and cleanup of a completed SDK stream.
+ * WHAT: Verifies that OpenRouter text deltas become cumulative provider-neutral assistant
+ * snapshots and that normal stream completion releases the SDK request resources.
  *
  * HOW:
- * 1. Streams two text deltas from a deterministic SDK result.
- * 2. Collects the provider-neutral user and cumulative assistant messages.
- * 3. Checks that request timeout and cancellation wiring were applied.
+ * 1. Creates an SDK stream that emits "Hel" and then "lo", plus a cancel spy.
+ * 2. Records the AbortSignal and request options passed to OpenRouter.
+ * 3. Collects AgentService.stream for the user input "Hi".
+ * 4. Verifies the exact event sequence: user "Hi", assistant "Hel", assistant "Hello".
+ * 5. Verifies the configured 789 ms timeout and that cleanup aborts the signal and calls cancel.
  */
 test("bridges the OpenRouter text stream to cumulative agent messages", async () => {
   let cancelled = false;
@@ -152,6 +169,7 @@ test("bridges the OpenRouter text stream to cumulative agent messages", async ()
     input: "Hi"
   })));
 
+  // Each assistant event is the latest full snapshot, not a provider-specific raw delta.
   assert.deepEqual(Array.from(messages), [
     { role: "user", content: "Hi" },
     { role: "assistant", content: "Hel" },
@@ -162,13 +180,24 @@ test("bridges the OpenRouter text stream to cumulative agent messages", async ()
   assert.equal(cancelled, true);
 });
 
-/** Verifies that stopping Effect stream consumption cancels the in-flight SDK run. */
+/**
+ * WHAT: Verifies that stopping Effect stream consumption cancels an OpenRouter run even when the
+ * provider is stalled while producing the next text chunk.
+ *
+ * HOW:
+ * 1. Creates an SDK stream that emits "first" and then waits forever before another chunk.
+ * 2. Adds a cancel spy to the SDK result.
+ * 3. Consumes exactly two domain events: the initial user message and first assistant snapshot.
+ * 4. Lets Stream.take close the Effect stream while the provider iterator is still pending.
+ * 5. Verifies that adapter finalization calls cancel instead of waiting indefinitely.
+ */
 test("cancels OpenRouter when stream consumption stops early", async () => {
   let cancelled = false;
   const service = makeOpenRouterAgentService({
     client: clientWith({
       getTextStream: async function* () {
         yield "first";
+        // Simulate a provider that never produces the next chunk unless the run is cancelled.
         await new Promise<never>(() => undefined);
       },
       cancel: async () => {

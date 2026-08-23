@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.2.0 - 2026-08-23
+
+### Added
+
+- Added bounded, cancellable streaming for backend tutor responses.
+
+### Changed
+
+- Moved tutor model execution to the OpenRouter agent runtime while preserving existing chat contracts.
+
 ## 2.1.1 - 2026-08-23
 
 ### Changed

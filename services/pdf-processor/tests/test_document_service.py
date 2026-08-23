@@ -12,12 +12,16 @@ from proxus_document_processor.document_service import (
 
 
 def test_normalization_is_conservative_and_deterministic() -> None:
-    """WHAT: Verifies conservative and deterministic page-text normalization.
+    """WHAT: Verifies the exact conservative normalization contract for Unicode composition,
+    non-breaking spaces, mixed line endings, trailing whitespace, and outer whitespace.
 
     HOW:
-    1. Builds text with decomposed Unicode, NBSP, mixed line endings, and trailing spaces.
-    2. Normalizes the source with the canonical page-text function.
-    3. Verifies the exact NFC-normalized output without additional semantic cleanup.
+    1. Builds one source containing decomposed "é", NBSP, CRLF, standalone CR, tabs, trailing
+       spaces, and leading/trailing page whitespace.
+    2. Passes that source through normalize_page_text once.
+    3. Verifies the exact output "Café\nSecond\nThird".
+    4. The exact equality proves normalization is deterministic and does not rewrite words,
+       punctuation, or line content beyond the documented whitespace rules.
     """
     source = "  Cafe\u0301\u00a0  \r\nSecond\t \rThird  \n"
 
@@ -25,13 +29,16 @@ def test_normalization_is_conservative_and_deterministic() -> None:
 
 
 def test_canonical_pages_compose_with_utf16_offsets() -> None:
-    """WHAT: Verifies canonical composition and JavaScript-compatible UTF-16 page offsets.
+    """WHAT: Verifies that canonical full text is composed only from normalized page text and that
+    every page range uses JavaScript-compatible UTF-16 code units, including emoji and empty pages.
 
     HOW:
-    1. Builds a canonical document from an emoji page, an empty page, and a padded text page.
-    2. Verifies the emoji length in UTF-16 code units and the full-text page composition.
-    3. Verifies the expected start and end offsets for every normalized page.
-    4. Slices the full text with each offset pair and verifies that it reproduces the page text.
+    1. Builds a document from "A😀B", an empty page, and a padded " C " page.
+    2. Lets canonicalization trim page three and join all pages with two-newline separators.
+    3. Verifies that "A😀B" occupies four UTF-16 code units although Python counts three symbols.
+    4. Verifies full text equals the separator-joined canonical pages.
+    5. Verifies exact ranges (0,4), (6,6), and (8,9), including separator widths and the empty page.
+    6. Slices full text by every public range and verifies that each slice reproduces its page text.
     """
     document = build_canonical_document(["A😀B", "", " C "], "a" * 64)
 
@@ -42,6 +49,7 @@ def test_canonical_pages_compose_with_utf16_offsets() -> None:
         (6, 6),
         (8, 9),
     ]
+    # Re-encoding before slicing models JavaScript string offsets instead of Python code points.
     assert all(
         _utf16_slice(document.text, page.start_offset, page.end_offset) == page.text
         for page in document.pages
@@ -49,12 +57,14 @@ def test_canonical_pages_compose_with_utf16_offsets() -> None:
 
 
 def test_empty_document_is_rejected() -> None:
-    """WHAT: Verifies that a document with no selectable text on any page is rejected.
+    """WHAT: Verifies that canonicalization rejects a multi-page document when normalization leaves
+    no selectable text anywhere and exposes the stable PDF_NO_SELECTABLE_TEXT domain error.
 
     HOW:
-    1. Supplies pages containing only empty text, spaces, and line endings.
-    2. Builds the canonical document while capturing the processing error.
-    3. Verifies the error message and the PDF_NO_SELECTABLE_TEXT code.
+    1. Supplies one empty page and one page containing only spaces plus CRLF.
+    2. Calls build_canonical_document with a deterministic content hash.
+    3. Captures DocumentProcessingError and requires its message to mention no selectable text.
+    4. Verifies PDF_NO_SELECTABLE_TEXT so the HTTP layer can map the failure to status 422.
     """
     with pytest.raises(DocumentProcessingError, match="no selectable text") as captured:
         build_canonical_document(["", " \r\n "], "a" * 64)
@@ -63,13 +73,16 @@ def test_empty_document_is_rejected() -> None:
 
 
 def test_rejects_bytes_above_configured_limit_before_conversion() -> None:
-    """WHAT: Verifies that oversized input is rejected before document conversion.
+    """WHAT: Verifies that DocumentProcessor enforces its byte limit before constructing a
+    DocumentStream or asking the shared Docling converter to inspect the payload.
 
     HOW:
-    1. Creates a document processor configured with a three-byte limit.
-    2. Attempts to extract a four-byte payload while capturing the processing error.
-    3. Verifies that the processor reports the PDF_TOO_LARGE code.
+    1. Creates a processor whose maximum accepted payload is exactly three bytes.
+    2. Calls extract with the four-byte payload b"four".
+    3. Captures the immediate DocumentProcessingError raised by the size guard.
+    4. Verifies PDF_TOO_LARGE, proving oversized bytes use the stable public error contract.
     """
+    # The four-byte payload exceeds the configured boundary by exactly one byte.
     processor = DocumentProcessor(max_pdf_bytes=3)
 
     with pytest.raises(DocumentProcessingError) as captured:

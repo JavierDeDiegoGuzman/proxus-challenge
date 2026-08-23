@@ -28,16 +28,21 @@ function clientWith(fetchImplementation: typeof fetch) {
 }
 
 /**
- * WHAT: Verifies that the processor client forwards one PDF and decodes its canonical response.
+ * WHAT: Verifies the complete successful proxy contract: the backend sends the original upload as
+ * one multipart file to the processor endpoint and returns the decoded canonical document.
  *
  * HOW:
- * 1. Creates a deterministic fetch double that records the request and returns a canonical document.
- * 2. Calls the client with known bytes, filename, and media type.
- * 3. Verifies the decoded document, endpoint URL, multipart file metadata, and forwarded bytes.
+ * 1. Creates a fetch double that captures the destination URL and multipart file.
+ * 2. Makes the double return a contract-valid canonical document with HTTP 200 JSON metadata.
+ * 3. Calls extract with known bytes, the filename "notes.pdf", and application/pdf media type.
+ * 4. Verifies that the returned value exactly matches the canonical processor response.
+ * 5. Verifies the /v1/documents/extract URL and that bytes, filename, and media type were forwarded
+ *    unchanged in the single file part.
  */
 test("forwards one PDF and decodes the canonical document", async () => {
   const received: { url: string; file?: File } = { url: "" };
   const client = clientWith((async (input, init) => {
+    // Capture the multipart boundary values before returning the deterministic upstream response.
     received.url = String(input);
     received.file = (init?.body as FormData).get("file") as File;
     return new Response(JSON.stringify(canonicalDocument), {
@@ -60,12 +65,14 @@ test("forwards one PDF and decodes the canonical document", async () => {
 });
 
 /**
- * WHAT: Verifies that a valid structured rejection from the PDF processor is preserved.
+ * WHAT: Verifies that a contract-valid processor rejection keeps its HTTP meaning, stable error
+ * code, message, and details when it crosses the TypeScript backend adapter.
  *
  * HOW:
- * 1. Configures a fetch double to return a contract-compliant HTTP 422 error payload.
- * 2. Runs extraction through the client and captures the Effect failure channel.
- * 3. Verifies that the client returns the processor rejection without rewriting it.
+ * 1. Defines the canonical PDF_PAGE_LIMIT_EXCEEDED error payload expected for status 422.
+ * 2. Configures a fetch double to return that payload as JSON with HTTP 422.
+ * 3. Calls extract and flips the Effect so the typed rejection can be inspected directly.
+ * 4. Verifies that the adapter returns the complete upstream error object without rewriting it.
  */
 test("preserves a structured processor rejection", async () => {
   const rejection = {
@@ -78,6 +85,7 @@ test("preserves a structured processor rejection", async () => {
     headers: { "content-type": "application/json" }
   })) as typeof fetch);
 
+  // Effect.flip keeps the assertion on the typed failure channel instead of catching a defect.
   const error = await Effect.runPromise(Effect.flip(client.extract({
     bytes: new Uint8Array(),
     fileName: "long.pdf",
@@ -88,16 +96,19 @@ test("preserves a structured processor rejection", async () => {
 });
 
 /**
- * WHAT: Verifies that a malformed processor response becomes a generic unavailable error.
+ * WHAT: Verifies that an HTTP 200 response containing invalid JSON is not treated as a successful
+ * extraction and is converted to the generic PDF_PROCESSOR_UNAVAILABLE boundary error.
  *
  * HOW:
- * 1. Configures a fetch double to return invalid JSON with HTTP 200.
- * 2. Runs extraction through the client and captures the Effect failure channel.
- * 3. Verifies the PDF_PROCESSOR_UNAVAILABLE code and empty public error details.
+ * 1. Configures a fetch double to return the non-JSON body "not-json" with HTTP 200.
+ * 2. Calls extract with a deterministic upload and flips the Effect failure channel.
+ * 3. Verifies that the malformed success response becomes PDF_PROCESSOR_UNAVAILABLE.
+ * 4. Verifies that public details stay empty so the upstream body is not leaked.
  */
 test("maps a malformed processor response to unavailable", async () => {
   const client = clientWith((async () => new Response("not-json", { status: 200 })) as typeof fetch);
 
+  // Invalid upstream data must fail at the adapter boundary even though the HTTP status is 200.
   const error = await Effect.runPromise(Effect.flip(client.extract({
     bytes: new Uint8Array(),
     fileName: "broken.pdf",
