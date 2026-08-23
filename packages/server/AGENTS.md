@@ -1,0 +1,76 @@
+# TypeScript Backend Instructions
+
+These instructions apply to `packages/server` and extend the repository-root `AGENTS.md`.
+
+## Responsibility
+
+- The TypeScript backend is the browser-facing application boundary and owns orchestration between the web application and internal services.
+- Browser requests must use the public `/api` routes. Never expose internal service URLs or require browser CORS for them.
+- Keep product and orchestration behavior in TypeScript; keep PDF document intelligence inside `services/pdf-processor`.
+
+## Implementation policy
+
+- Prefer the smallest direct implementation that satisfies a current requirement.
+- Reuse existing Effect services, layers, HTTP API contracts, and platform capabilities before adding code or dependencies.
+- Do not introduce repositories, use-case classes, factories, or interfaces solely to wrap one straight HTTP call.
+- Add a service boundary when it provides concrete composition or test value; keep its contract and sole implementation together when another layer would add no clarity.
+- Do not add retries, queues, caches, persistence, background jobs, or circuit breakers without an approved requirement.
+
+## HTTP contracts
+
+- Define every browser-facing API contract and schema in `packages/shared`.
+- Implement shared endpoints with Effect HTTP API handlers.
+- Validate responses from internal services before returning them to clients.
+- Do not expose Python, FastAPI, or Docling implementation types through the public API.
+
+## PDF extraction flow
+
+The only supported application flow is:
+
+```text
+web
+  -> POST /api/documents/extract
+  -> TypeScript backend
+  -> POST /v1/documents/extract
+  -> pdf-processor
+```
+
+- Accept `multipart/form-data` with exactly one `file` part.
+- Enforce a 50 MiB file limit at the public HTTP boundary; the Python processor remains authoritative for PDF validity and page limits.
+- Do not trust the filename or browser-supplied media type as proof that the bytes are a PDF.
+- Effect may persist the bounded multipart upload in a scoped temporary file. Read it through `FileSystem` and do not create a permanent backend copy.
+- Forward the original bytes, filename, and media type with native `fetch`, `FormData`, and `Blob`.
+- Return the validated canonical document without renormalizing text, rebuilding pages, adding page labels, or recalculating offsets.
+
+## Processor client
+
+- Keep the processor adapter under `src/infra/documents`.
+- Use one small Effect service for composition and deterministic tests; do not create a parallel domain repository for the synchronous proxy.
+- Configure the base URL with `PDF_PROCESSOR_URL`, defaulting to `http://127.0.0.1:8000`.
+- Configure the request timeout with `PDF_PROCESSOR_TIMEOUT_MS`, defaulting to `120000`.
+- Do not retry extraction automatically.
+
+## Error semantics
+
+- Preserve validated processor errors and their HTTP semantics:
+  - `400 INVALID_PDF`
+  - `413 PDF_TOO_LARGE`
+  - `422 PDF_PAGE_LIMIT_EXCEEDED`
+  - `422 PDF_NO_SELECTABLE_TEXT`
+  - `422 PDF_PASSWORD_PROTECTED`
+  - `500 PDF_EXTRACTION_FAILED`
+- Convert network failures, timeouts, invalid JSON, and responses that violate the processor contract into `502 PDF_PROCESSOR_UNAVAILABLE`.
+- Keep the unavailable message generic. Do not expose URLs, response bodies, stack traces, paths, or processor internals.
+
+## Tests and completion
+
+- Use Node's built-in `node:test` runner and the existing `tsx` runtime for focused backend tests; do not add a test framework for this integration.
+- Test a canonical success, a structured processor rejection, and an unavailable or malformed response.
+- Before completing backend changes, run:
+
+```bash
+pnpm --filter @proxus/server run test:pdf-processor
+pnpm --filter @proxus/server run typecheck
+```
+
+- Audit every changed named function against the root documentation requirements.
