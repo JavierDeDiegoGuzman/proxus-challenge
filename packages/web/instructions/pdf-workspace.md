@@ -18,8 +18,14 @@ Before a PDF has been uploaded to the active project:
 * The main workspace must prominently display a PDF upload area.
 * It must support the typical file drop/upload interaction.
 * The upload area must be titled `Upload PDF`.
+* Send exactly one selected `File` to the TypeScript backend through `POST /api/documents/extract`.
+* Never call `pdf-processor` or extract PDF text inside the browser.
 * PDFs may contain no more than 20 pages.
 * If a PDF exceeds 20 pages, reject it and display the limit in a floating error dialog.
+
+The backend response is the canonical document. Preserve its text, page metadata, and UTF-16 offsets exactly; do not renormalize the text or insert artificial page labels.
+
+Display structured backend error messages when available. Use a generic upload error only for unexpected client or transport failures.
 
 ## Workspace After Uploading a PDF
 
@@ -41,7 +47,10 @@ After a PDF finishes uploading, close the project sidebar and open both Chat and
 
 The PDF content occupies the central panel.
 
-* Display the text extracted from the uploaded PDF.
+* Display the canonical pages returned by the backend as vertically separated white page surfaces, like a conventional PDF viewer.
+* Center `Page N` numbering at the bottom of every page surface.
+* Keep page numbering outside the selectable canonical text so it never changes document offsets.
+* Preserve the canonical separator between page texts so selections and highlights continue to use document-level UTF-16 offsets.
 * The text is read-only.
 * The text must remain selectable, similarly to an e-reader such as Kindle.
 * A user may select a maximum of 100 words at once.
