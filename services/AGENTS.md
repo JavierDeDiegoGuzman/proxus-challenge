@@ -181,7 +181,7 @@ Keep the service small.
 Prefer approximately:
 
 ```text
-document-processor/
+pdf-processor/
 ├── pyproject.toml
 ├── uv.lock
 ├── AGENTS.md
@@ -867,11 +867,11 @@ except Exception:
     return ...
 ```
 
-around the entire application without logging the actual internal error.
+around the entire application.
 
 Unexpected failures should:
 
-1. be logged internally;
+1. be translated at the narrow conversion boundary;
 2. return a generic `PDF_EXTRACTION_FAILED`;
 3. preserve the original exception through exception chaining where appropriate.
 
@@ -972,8 +972,6 @@ Set an explicit thread budget such as:
 ```text
 OMP_NUM_THREADS=4
 ```
-
-This is a development server
 
 ---
 

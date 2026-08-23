@@ -4,300 +4,131 @@
 
 ```mermaid
 flowchart LR
-  subgraph Browser["Browser"]
-    Web["React + Vite"]
-    Atoms["@effect/atom-react"]
-  end
+  Web["React + Vite"] -->|"documents / materials / artifacts"| Server["Node + Effect server"]
+  Client["Tutor HTTP client"] -->|"NDJSON"| TutorRoute["Tutor stream route"]
+  Web -. "chat integration pending" .-> TutorRoute
+  TutorRoute --> Tutor["TutorChatService"]
+  Tutor --> Agent["AgentService"]
+  Agent --> OpenRouterAdapter["OpenRouterAgentService"]
+  OpenRouterAdapter --> OpenRouter["OpenRouter"]
 
-  subgraph Server["Node + Effect Server"]
-    direction LR
+  Server --> Materials["Materials / Poppler"]
+  Server --> Artifacts["Artifacts filesystem"]
+  Server --> PdfClient["PdfProcessorClient"]
+  PdfClient --> PdfProcessor["FastAPI + Docling"]
 
-    subgraph Transport["Transport"]
-      Http["HTTP API"]
-      Stream["NDJSON Stream"]
-      Handlers["HTTP Handlers"]
-      Documents["Document extraction handler"]
-    end
-
-    subgraph Domain["Domain"]
-      Tutor["TutorChatService"]
-      Harness["Agent Harness"]
-      Materials["Materials Domain"]
-      Artifacts["Artifacts Domain"]
-    end
-
-    subgraph Infra["Infrastructure adapters"]
-      OpenRouterAdapter["OpenRouter adapter"]
-      PopplerService["PopplerPdfService"]
-      FileMaterials["FileMaterialRepository"]
-      FileArtifacts["FileArtifactRepository"]
-      FileSessions["FileSessionRepository"]
-    end
-  end
-
-  subgraph External["External"]
-    OpenRouter["OpenRouter"]
-    Poppler["Poppler CLI"]
-    PdfProcessor["Python PDF processor\nFastAPI + Docling"]
-  end
-
-  subgraph Storage["Local .data"]
-    PDFs["materials/pdfs/*.pdf"]
-    ArtifactJson["artifacts/*.json"]
-    Attempts["attempts/*.json"]
-    Sessions["agent-sessions/*.json"]
-  end
-
-  Web --> Atoms
-  Atoms -->|"HTTP"| Http
-  Web -->|"NDJSON"| Stream
-  Http --> Handlers
-  Stream --> Tutor
-  Handlers --> Tutor
-  Handlers --> Materials
-  Handlers --> Artifacts
-  Http --> Documents
-  Documents --> PdfProcessor
-  Tutor --> Harness
-  Harness --> Materials
-  Harness --> Artifacts
-
-  Harness --> OpenRouterAdapter
-  Materials --> FileMaterials
-  Materials --> PopplerService
-  Artifacts --> FileArtifacts
-  Harness --> FileSessions
-
-  OpenRouterAdapter --> OpenRouter
-  PopplerService --> Poppler
-  FileMaterials --> PDFs
-  FileArtifacts --> ArtifactJson
-  FileArtifacts --> Attempts
-  FileSessions --> Sessions
+  Materials --> Data["packages/server/.data"]
+  Artifacts --> Data
 ```
 
-El repo está organizado como monorepo `pnpm`:
+El repositorio es un monorepo `pnpm`:
 
-- `packages/shared`: contratos de API y schemas compartidos.
-- `packages/server`: dominio, infraestructura y transporte HTTP.
-- `packages/web`: UI React y estado cliente.
-- `services/pdf-processor`: extracción canónica de texto y metadatos por página.
+- `packages/shared`: contratos HTTP y schemas compartidos.
+- `packages/server`: transporte, dominio y adaptadores de infraestructura.
+- `packages/web`: interfaz React y estado cliente.
+- `services/pdf-processor`: extracción canónica de PDFs con Python y Docling.
 
-La web nunca llama directamente al procesador Python. El backend TypeScript recibe el multipart público, delega la extracción y valida el documento canónico antes de devolverlo.
+La web solo llama al backend TypeScript bajo `/api`. El procesador Python y OpenRouter permanecen detrás del servidor.
 
 ## Dirección de dependencias
 
-```mermaid
-flowchart TD
-  Web["packages/web"] --> Shared["packages/shared"]
-  Server["packages/server"] --> Shared
-  Server --> AiOpenRouter["@effect/ai-openrouter"]
-
-  Shared -. "no depende de" .-> Web
-  Shared -. "no depende de" .-> Server
+```text
+web --------> shared <-------- server
+                               |
+                               +--> infrastructure adapters
 ```
 
-`shared` no debería depender de `server` ni de `web`. Es la capa que evita que el contrato HTTP se duplique manualmente en ambos lados.
+`shared` no depende de `server` ni de `web`. El dominio del servidor define servicios neutrales y la composición concreta vive en transporte/infraestructura.
 
-## Shared: contratos y schemas
+## Contratos compartidos
 
-Archivos principales:
+Los contratos se definen en `packages/shared/src/api` y `packages/shared/src/schemas` con Effect Schema.
 
-- `packages/shared/src/api/Api.ts`
-- `packages/shared/src/api/tutor.ts`
-- `packages/shared/src/api/materials.ts`
-- `packages/shared/src/api/artifacts.ts`
-- `packages/shared/src/schemas/*`
+Flujo de cambios:
 
-Aquí se definen endpoints con Effect HTTP API y schemas con `Schema`. El server los implementa y la web los consume.
-
-## Server: transporte, dominio e infraestructura
-
-El backend intenta separar tres responsabilidades:
-
-- **Transporte**: HTTP, streaming, OpenAPI y adaptación request/response.
-- **Dominio**: reglas de negocio, contratos internos, agente, artifacts y materiales.
-- **Infraestructura**: implementaciones concretas contra filesystem, Poppler, Node y proveedores externos.
-
-```mermaid
-flowchart TB
-  Entry["src/index.ts"] --> Composition["transport/http/server.ts\nLayer composition"]
-
-  subgraph Transport["Transport layer"]
-    HttpServer["transport/http/server.ts"]
-    Handlers["transport/http/handlers.ts"]
-    StreamRoute["/api/tutor/chat/stream"]
-  end
-
-  subgraph Domain["Domain layer"]
-    TutorService["domain/agents/academic-tutor\nTutorChatService"]
-    Harness["domain/agents/harness\nAgentSession / tools / skills"]
-    MaterialsDomain["domain/materials\nMaterialRepository / PdfService ports"]
-    ArtifactsDomain["domain/artifacts\nArtifactRepository / grading"]
-  end
-
-  subgraph Infra["Infrastructure layer"]
-    OpenRouterModel["domain/agents/openrouter.ts\nOpenRouter LanguageModel adapter"]
-    FileMaterials["infra/materials\nFileMaterialRepository"]
-    Poppler["infra/materials\nPopplerPdfService"]
-    FileArtifacts["infra/artifacts\nFileArtifactRepository"]
-    PdfProcessorClient["infra/documents\nPdfProcessorClient"]
-    FileSessions["infra/agents\nFileSessionRepository"]
-    NodePlatform["@effect/platform-node"]
-  end
-
-  subgraph External["External systems"]
-    OpenRouter["OpenRouter API"]
-    PopplerCli["pdfinfo / pdftoppm"]
-    PdfProcessor["services/pdf-processor\nFastAPI + Docling"]
-    Data["packages/server/.data"]
-  end
-
-  Composition --> Transport
-  Composition --> Domain
-  Composition --> Infra
-
-  Handlers --> TutorService
-  Handlers --> MaterialsDomain
-  Handlers --> ArtifactsDomain
-  StreamRoute --> TutorService
-  TutorService --> Harness
-  Harness --> MaterialsDomain
-  Harness --> ArtifactsDomain
-
-  OpenRouterModel --> OpenRouter
-  FileMaterials --> Data
-  FileMaterials --> Poppler
-  Poppler --> PopplerCli
-  FileArtifacts --> Data
-  FileSessions --> Data
-  Handlers --> PdfProcessorClient
-  PdfProcessorClient --> PdfProcessor
-  Infra --> NodePlatform
+```text
+shared schema
+  -> server handler/service
+  -> typed web client
 ```
+
+Los mensajes del tutor son exclusivamente `user` y `assistant`. Los contratos de documentos conservan texto, páginas y offsets UTF-16 canónicos.
+
+## Servidor
 
 ### Transporte
 
-Archivos principales:
-
-- `packages/server/src/index.ts`: arranca el runtime Node y lanza el server.
-- `packages/server/src/transport/http/server.ts`: compone rutas, docs, stream NDJSON y layers.
-- `packages/server/src/transport/http/handlers.ts`: implementa los endpoints definidos en `packages/shared`.
-
-Esta capa debería saber de HTTP, schemas compartidos y serialización, pero no debería contener reglas de negocio complejas.
+- `packages/server/src/index.ts`: lanza el runtime Node.
+- `packages/server/src/transport/http/server.ts`: compone rutas, layers, OpenAPI y NDJSON.
+- `packages/server/src/transport/http/handlers.ts`: implementa los endpoints compartidos.
 
 ### Dominio
 
-Archivos principales:
-
-- `packages/server/src/domain/agents/*`
-- `packages/server/src/domain/agents/harness/*`
-- `packages/server/src/domain/artifacts/*`
-- `packages/server/src/domain/materials/*`
-
-Aquí viven los conceptos del producto: tutor, sesiones, skills, commands, materials, artifacts, attempts y grading. También se definen puertos como `MaterialRepository`, `ArtifactRepository` o `PdfService`.
-
-El dominio debería depender de interfaces/servicios, no de detalles como filesystem, Poppler o HTTP.
+- `domain/agents/agent-service.ts`: ejecución conversacional neutral del proveedor.
+- `domain/agents/academic-tutor/tutor-chat-service.ts`: comportamiento del tutor.
+- `domain/materials`: contratos de materiales y PDF.
+- `domain/artifacts`: artifacts, attempts y grading.
 
 ### Infraestructura
 
-Archivos principales:
+- `infra/agents/openrouter-agent-service.ts`: OpenRouter, timeout, streaming y cancelación.
+- `infra/materials`: filesystem y Poppler.
+- `infra/artifacts`: persistencia JSON local.
+- `infra/documents/pdf-processor-client.ts`: proxy validado al servicio Python.
 
-- `packages/server/src/infra/agents/file-session-repository.ts`
-- `packages/server/src/infra/artifacts/file-artifact-repository.ts`
-- `packages/server/src/infra/materials/file-material-repository.ts`
-- `packages/server/src/infra/materials/poppler-pdf-service.ts`
-- `packages/server/src/infra/documents/pdf-processor-client.ts`
-- `packages/server/src/domain/agents/openrouter.ts`
-
-Esta capa implementa los puertos y adaptadores usando tecnología concreta: archivos JSON, PDFs locales, comandos Poppler, OpenRouter, el procesador Python y servicios de Node.
-
-Nota: `openrouter.ts` está bajo `domain/agents` por cercanía al agente, pero conceptualmente actúa como adapter de infraestructura para `LanguageModel`. Es una de las zonas que un candidato podría reorganizar si quiere dejar las capas más limpias.
-
-### Regla práctica
-
-```txt
-transport -> domain <- infra
-```
-
-- Transporte llama al dominio.
-- Infraestructura implementa puertos que el dominio necesita.
-- El dominio no debería importar transporte ni implementaciones concretas de infraestructura.
-
-La composición de dependencias vive principalmente en `transport/http/server.ts`, usando `Layer` de Effect y `@effect/platform-node`.
-
-## Tutor agent
-
-El tutor está implementado como un harness de agente con herramientas públicas:
-
-- `load_skill`: carga instrucciones especializadas.
-- `cli`: ejecuta comandos permitidos del dominio.
-
-Las skills no se exponen como tools directas; el modelo debe cargarlas mediante `load_skill`.
+## Tutor
 
 ```mermaid
 sequenceDiagram
   participant User
-  participant Web as React Chat
+  participant Web
   participant API as /api/tutor/chat/stream
   participant Tutor as TutorChatService
-  participant Harness as AgentSession
-  participant Model as OpenRouter Model
-  participant CLI as Domain CLI tools
-  participant Data as .data
+  participant Agent as AgentService
+  participant OR as OpenRouter
 
-  User->>Web: asks for a quiz
-  Web->>API: POST messages
-  API->>Tutor: streamMessage(input)
-  Tutor->>Harness: continue session
-  Harness->>Model: prompt + available tools
-  Model-->>Harness: functionCall(load_skill / cli)
-  Harness->>CLI: execute command
-  CLI->>Data: read/write materials/artifacts
-  Data-->>CLI: result
-  CLI-->>Harness: tool result
-  Harness->>Model: continue with tool result
-  Model-->>Harness: final answer
-  Harness-->>API: AgentMessage events
-  API-->>Web: NDJSON message/done
+  User->>Web: envía un mensaje
+  Web->>API: historial + input
+  API->>Tutor: streamMessage
+  Tutor->>Agent: request neutral
+  Agent->>OR: petición con timeout y AbortSignal
+  OR-->>Agent: deltas de texto
+  Agent-->>API: snapshots assistant acumulativos
+  API-->>Web: eventos NDJSON + done
 ```
 
-Puntos de entrada:
+El cliente conserva el historial y lo envía en cada turno. El tutor actual no dispone de tools, persistencia de sesiones, búsqueda, RAG ni acceso directo a PDFs o artifacts.
 
-- `packages/server/src/domain/agents/academic-tutor.ts`
-- `packages/server/src/domain/agents/academic-tutor/tutor-chat-service.ts`
-- `packages/server/src/domain/agents/harness/session.ts`
+## Extracción de documentos
 
-## Web: estado y UI
+```text
+web
+  -> POST /api/documents/extract
+  -> TypeScript backend
+  -> POST /v1/documents/extract
+  -> pdf-processor
+```
 
-Entrada:
+El servicio Python valida el PDF y genera el documento canónico. El backend valida esa respuesta y la web la renderiza sin recalcular offsets ni renormalizar texto.
 
-- `packages/web/src/App.tsx`
+## Web
 
-Componentes principales:
+La aplicación React usa el cliente tipado de `packages/shared` y Effect Atom para estado remoto. El workspace combina:
 
-- `packages/web/src/components/Sidebar.tsx`
-- `packages/web/src/components/Chat.tsx`
-- `packages/web/src/components/ArtifactWorkspace.tsx`
+- proyectos y subida de PDF;
+- una interfaz de chat con respuestas dummy, todavía no conectada al endpoint del tutor;
+- lector de páginas canónicas y highlights;
+- notas y artifacts almacenados por las APIs correspondientes.
 
-Estado remoto con Effect Atom:
+## Persistencia local
 
-- `packages/web/src/domain/materials/atoms.ts`
-- `packages/web/src/domain/artifacts/atoms.ts`
-- `packages/web/src/domain/tutor/atoms.ts`
-
-Streaming tutor:
-
-- `packages/web/src/domain/tutor/stream.ts`
-
-La UI mantiene estado local para cosas efímeras como input del chat, artifact seleccionado y respuestas del formulario.
-
-El workspace envía cada PDF a `POST /api/documents/extract` y renderiza las páginas canónicas devueltas. Los números de página son presentación visual y no forman parte del texto seleccionable, por lo que los highlights conservan offsets UTF-16 estables.
+El servidor usa `packages/server/.data` para materiales y artifacts. La carpeta está ignorada por Git y no es una base de datos compartida ni está diseñada para concurrencia fuerte.
 
 ## Trade-offs actuales
 
-- Persistencia por filesystem: simple y fácil de inspeccionar, no orientada a concurrencia fuerte.
-- Algunas rutas usan Effect HTTP API; el stream del chat usa NDJSON manual.
-- La extracción es síncrona y requiere que el procesador Python esté disponible; no hay cola ni reintentos automáticos.
-- Hay schemas de artifacts en `shared` y dominio server; hay que evitar drift si se cambian.
-- El proyecto prioriza legibilidad para challenge sobre completitud productiva.
+- El chat usa NDJSON manual mientras el resto de rutas usa Effect HTTP API.
+- El backend del tutor está disponible, pero la UI de chat aún no lo consume.
+- El tutor es deliberadamente conversacional y sin tools.
+- La extracción de PDFs es síncrona y no tiene retries ni cola.
+- La persistencia por filesystem prioriza simplicidad local.
+- OpenRouter usa `openrouter/free` como default de desarrollo; producción debe fijar un modelo evaluado.

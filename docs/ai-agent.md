@@ -2,91 +2,85 @@
 
 ## Objetivo
 
-El tutor ayuda a estudiar usando materiales locales y creando artefactos de aprendizaje:
+El tutor del backend mantiene una conversación académica por turnos y expone respuestas incrementales por HTTP. Trabaja únicamente con los mensajes proporcionados por el cliente y no tiene tools ni acceso directo a materiales, artifacts o servicios internos.
 
-- `note`: apunte/explicación.
-- `quiz`: ejercicio corto, cerrado y autocorregible.
-- `test`: evaluación más completa; puede incluir respuesta corta.
+El componente `Chat` de la web todavía usa respuestas dummy y no consume estos endpoints. La integración UI/backend es trabajo pendiente.
 
-## Archivos principales
+## Arquitectura
 
-- `packages/server/src/domain/agents/academic-tutor.ts`
-- `packages/server/src/domain/agents/academic-tutor/tutor-chat-service.ts`
-- `packages/server/src/domain/agents/harness/session.ts`
-- `packages/server/src/domain/agents/openrouter.ts`
-
-Skills:
-
-- `packages/server/src/domain/agents/academic-tutor/skills/use-uploaded-materials.ts`
-- `packages/server/src/domain/agents/academic-tutor/skills/create-study-artifacts.ts`
-
-Commands:
-
-- `packages/server/src/domain/agents/academic-tutor/material-commands.ts`
-- `packages/server/src/domain/agents/academic-tutor/artifact-commands.ts`
-
-## Modelo mental
-
-El modelo no recibe acceso directo a todo el backend. El harness le expone tools controladas:
-
-- `load_skill({ name })`: carga instrucciones para una capacidad.
-- `cli({ command })`: ejecuta comandos permitidos.
-
-Las skills no son tools. El modelo debe llamar a `load_skill` antes de usar las instrucciones de una skill.
-
-## Comandos disponibles
-
-Materiales:
-
-```txt
-materials list
-materials view <materialId> <pages>
+```text
+HTTP tutor routes
+  -> TutorChatService
+  -> AgentService
+  -> OpenRouterAgentService
+  -> @openrouter/agent
+  -> OpenRouter
 ```
 
-Artifacts:
+Archivos principales:
 
-```txt
-artifacts list
-artifacts show <artifactId>
-artifacts create '<json>'
-artifacts submit '<json>'
-artifacts attempts [artifactId]
-artifacts grade <attemptId>
+- `packages/server/src/domain/agents/agent-service.ts`: contrato neutral del proveedor.
+- `packages/server/src/domain/agents/academic-tutor/tutor-chat-service.ts`: instrucciones académicas y adaptación al contrato HTTP.
+- `packages/server/src/infra/agents/openrouter-agent-service.ts`: ejecución, streaming, errores y cancelación.
+- `packages/server/src/infra/agents/openrouter-config.ts`: configuración con Effect.
+- `packages/server/src/transport/http/server.ts`: composición de layers y stream NDJSON.
+
+El dominio no importa tipos del SDK de OpenRouter. La traducción de historial y la interoperabilidad Promise/Effect viven exclusivamente en infraestructura.
+
+## Contrato de conversación
+
+El cliente envía:
+
+```json
+{
+  "messages": [
+    { "role": "user", "content": "What is a derivative?" },
+    { "role": "assistant", "content": "A derivative measures change." }
+  ],
+  "input": "Can you give me an example?"
+}
 ```
 
-`materials view` puede devolver imágenes de páginas para llamadas multimodales al modelo configurado.
+Solo existen mensajes `user` y `assistant`. El cliente conserva el historial provider-neutral y lo vuelve a enviar en el siguiente turno.
 
-## Flujo de chat
+La ruta `POST /api/tutor/chat/stream` devuelve NDJSON a los clientes que la consumen:
 
-1. La web envía mensajes a `/api/tutor/chat/stream`.
-2. El server crea/continúa una sesión del tutor.
-3. El modelo de OpenRouter responde con texto o function calls.
-4. El harness ejecuta tools permitidas y añade resultados a la conversación.
-5. La web recibe eventos NDJSON:
-   - `{ type: "message", message }`
-   - `{ type: "done" }`
-6. Si hubo tool results, la web invalida materiales/artifacts.
+```json
+{ "type": "message", "message": { "role": "user", "content": "Can you give me an example?" } }
+{ "type": "message", "message": { "role": "assistant", "content": "For" } }
+{ "type": "message", "message": { "role": "assistant", "content": "For example..." } }
+{ "type": "done" }
+```
+
+Los mensajes assistant del stream son snapshots acumulativos, no deltas específicos del proveedor.
 
 ## Configuración
 
 ```env
 OPENROUTER_API_KEY=...
 OPENROUTER_MODEL=openrouter/free
+OPENROUTER_TIMEOUT_MS=120000
 ```
 
-## Buenas prácticas al tocar AI
+- La API key se lee como valor redacted de Effect.
+- El modelo es configurable sin tocar dominio o transporte.
+- El timeout limita cada llamada y se combina con la cancelación del consumidor.
 
-- Haz que una nueva capacidad sea observable: logs, tool results o artefactos claros.
-- Limita el set de comandos disponibles; no conviertas el CLI en shell general.
-- Escribe prompts/skills que expliquen cuándo usar cada tool.
-- Añade smoke tests o evals si el cambio afecta comportamiento del tutor.
-- Diseña fallbacks: el modelo puede equivocarse llamando tools o generando JSON.
+## Errores y cancelación
 
-## Smoke test manual
+Los fallos del SDK se convierten en `AgentExecutionError`. La respuesta pública permanece genérica y la causa original no cruza el límite de infraestructura.
+
+Al terminar, fallar o interrumpirse un stream, el adaptador aborta la petición y cancela el resultado del SDK. No hay retries automáticos.
+
+## Comprobaciones
 
 ```bash
-pnpm --filter @proxus/server run agent:tutor "list my uploaded materials"
-pnpm --filter @proxus/server run agent:tutor "Crea un quiz corto de una pregunta sobre variables cualitativas"
+pnpm --filter @proxus/server run test:openrouter-agent
+pnpm --filter @proxus/server run typecheck
 ```
 
-Después, abre la web y comprueba que el artifact aparece en la sidebar y puede resolverse.
+La suite focalizada cubre configuración, ejecución básica, error tipado, streaming acumulativo y cancelación temprana.
+
+## Alcance actual
+
+No hay tools, RAG, acceso a PDFs, búsqueda web ni persistencia de sesiones. Esas capacidades requieren una fase aprobada y deben implementarse sobre `AgentService` y el runtime actual.

@@ -6,8 +6,6 @@ El server usa storage local bajo `packages/server/.data`. Esa carpeta está igno
 
 ```txt
 packages/server/.data/
-  agent-sessions/
-    <sessionId>.json
   artifacts/
     artifacts/
       <artifactId>.json
@@ -31,18 +29,11 @@ El repo espera que Poppler esté instalado para inspeccionar/renderizar PDFs:
 - `pdfinfo`
 - `pdftoppm`
 
-El tutor puede usar:
-
-```txt
-materials list
-materials view <materialId> <pages>
-```
-
-`materials view` renderiza páginas como imágenes para el modelo multimodal configurado.
+Las APIs de materiales permiten listar PDFs e inspeccionar páginas. El tutor conversacional no accede directamente a estos archivos en la fase actual.
 
 ## Artifacts
 
-Los artifacts creados por el tutor o por comandos se guardan como JSON.
+Los artifacts disponibles a través de la API se guardan como JSON.
 
 Kinds:
 
@@ -63,7 +54,6 @@ Para limpiar datos generados, para el server y borra selectivamente:
 
 ```bash
 rm -rf packages/server/.data/artifacts
-rm -rf packages/server/.data/agent-sessions
 ```
 
 No borres `materials/pdfs` si quieres conservar PDFs de prueba.
@@ -77,12 +67,7 @@ mkdir -p packages/server/.data/materials/pdfs
 cp /ruta/a/un-pdf-publico-o-sintetico.pdf packages/server/.data/materials/pdfs/
 ```
 
-Después arranca el server y pide al tutor:
-
-```bash
-pnpm --filter @proxus/server run agent:tutor "list my uploaded materials"
-pnpm --filter @proxus/server run agent:tutor "Crea un quiz corto usando los materiales disponibles"
-```
+Después arranca la aplicación y verifica los materiales mediante la web o los endpoints de `/api/materials`.
 
 Usa PDFs públicos, sintéticos o propios. No uses apuntes privados, exámenes no autorizados, datos de estudiantes ni documentación propietaria en una PR.
 

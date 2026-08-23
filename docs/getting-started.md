@@ -1,26 +1,34 @@
-# Empezar a organizar la repo
+# Primeros pasos
 
-Esta guía es el recorrido recomendado para orientarte en la repo y dejar listos materiales PDF locales para probar el tutor.
+Esta guía deja listo el monorepo, el procesador de PDFs y el tutor conversacional.
 
-## 1. Ubícate en el monorepo
+## 1. Ubícate en el repositorio
 
-```txt
+```text
 packages/
-  shared/      # Contratos HTTP y schemas compartidos
-  server/      # API, agent, tools, materiales y artifacts
+  shared/      # Contratos HTTP y schemas
+  server/      # API, dominio y adaptadores
   web/         # UI React + Vite
 
-docs/          # Documentación del challenge y decisiones operativas
+services/
+  pdf-processor/  # Extracción PDF con FastAPI y Docling
 ```
 
-Lectura mínima para arrancar:
+Lectura recomendada:
 
-1. [`CHALLENGE.md`](../CHALLENGE.md): qué se espera de la entrega.
-2. [`docs/development.md`](./development.md): setup local y scripts.
-3. [`docs/architecture.md`](./architecture.md): mapa de paquetes/capas.
-4. [`docs/data.md`](./data.md): storage local y datos generados.
+1. [`development.md`](./development.md): entorno y scripts.
+2. [`architecture.md`](./architecture.md): paquetes y dependencias.
+3. [`ai-agent.md`](./ai-agent.md): runtime actual del tutor.
+4. [`data.md`](./data.md): persistencia local.
 
-## 2. Instala y configura entorno
+## 2. Instala y configura
+
+Requisitos:
+
+- Node.js 20+ y pnpm.
+- CPython 3.12 y `uv`, o Docker, para el procesador.
+- Poppler (`pdfinfo` y `pdftoppm`) para materiales PDF locales.
+- Una API key de OpenRouter para el chat.
 
 Desde la raíz:
 
@@ -29,153 +37,91 @@ pnpm install
 cp .env.example .env
 ```
 
-Edita `.env` y añade al menos:
+Configura como mínimo:
 
 ```env
 OPENROUTER_API_KEY=...
+OPENROUTER_MODEL=openrouter/free
+OPENROUTER_TIMEOUT_MS=120000
+PDF_PROCESSOR_URL=http://127.0.0.1:8000
+PDF_PROCESSOR_TIMEOUT_MS=120000
 ```
 
-Puedes obtener una API key en OpenRouter: <https://openrouter.ai/settings/keys>.
+## 3. Arranca el procesador de PDFs
 
-Si vas a usar PDFs, instala Poppler:
+En un terminal:
 
 ```bash
-brew install poppler
-which pdfinfo
-which pdftoppm
+cd services/pdf-processor
+uv sync --frozen
+uv run docling-tools models download layout tableformer
+uv run uvicorn proxus_document_processor.main:app --reload
 ```
 
-El server valida `pdfinfo` y `pdftoppm` al arrancar.
-
-## 3. Dónde van los PDFs
-
-Los PDFs locales no se commitean. Van en:
-
-```txt
-packages/server/.data/materials/pdfs/
-```
-
-Crea la carpeta y copia tus PDFs:
+Comprueba su salud:
 
 ```bash
-mkdir -p packages/server/.data/materials/pdfs
-cp /ruta/a/material.pdf packages/server/.data/materials/pdfs/
+curl http://127.0.0.1:8000/health
 ```
 
-`.data` está ignorado por git, así que puedes usar materiales locales sin ensuciar la PR.
+## 4. Arranca servidor y web
 
-## 4. Cómo nombrar los PDFs
-
-El `materialId` que usa el tutor sale del nombre del archivo sin `.pdf`.
-
-Ejemplo:
-
-```txt
-packages/server/.data/materials/pdfs/algebra-basica.pdf
-```
-
-Aparecerá como:
-
-```txt
-materialId: algebra-basica
-```
-
-Recomendaciones:
-
-- Usa nombres cortos y estables: `estadistica-tema-1.pdf`, `algebra-basica.pdf`.
-- Evita espacios, acentos y símbolos raros si vas a pedir IDs a mano.
-- Usa PDFs públicos, sintéticos o propios.
-- No metas apuntes privados, exámenes no autorizados, datos de estudiantes ni documentación propietaria.
-
-## 5. Comprueba que el tutor ve los materiales
-
-Arranca la app completa:
+En otro terminal, desde la raíz:
 
 ```bash
 pnpm run dev
 ```
 
-O prueba solo el CLI del tutor:
+URLs:
+
+- Web: `http://localhost:5173`
+- API: `http://localhost:3000`
+- OpenAPI: `http://localhost:3000/docs`
+
+## 5. Prueba el flujo
+
+1. Crea un proyecto en la web.
+2. Sube un PDF textual de hasta 20 páginas y 50 MiB.
+3. Comprueba páginas, selección, highlights y notas.
+4. Prueba el chat visual y comprueba que sus respuestas dummy permanecen separadas por proyecto.
+5. Verifica el tutor del backend directamente:
+
+   ```bash
+   curl --no-buffer \
+     --header 'content-type: application/json' \
+     --data '{"messages":[],"input":"Explain derivatives briefly."}' \
+     http://localhost:3000/api/tutor/chat/stream
+   ```
+
+El tutor del backend responde con el historial enviado por el cliente. No tiene tools ni acceso directo al PDF, materiales o artifacts. El componente `Chat` todavía no consume ese endpoint.
+
+## 6. Datos locales opcionales
+
+Los materiales y artifacts del backend viven bajo `packages/server/.data`, que está ignorado por Git. Consulta [`data.md`](./data.md) antes de añadir fixtures o limpiar contenido.
+
+No subas PDFs privados, exámenes no autorizados, datos de estudiantes ni otros contenidos sensibles.
+
+## 7. Ejecuta los checks
+
+Sigue [`testing.md`](./testing.md) o ejecuta:
 
 ```bash
-pnpm --filter @proxus/server run agent:tutor "list my uploaded materials"
+pnpm run typecheck
+pnpm --filter @proxus/web run build
+pnpm --filter @proxus/server run test:openrouter-agent
+pnpm --filter @proxus/server run test:pdf-processor
 ```
-
-Deberías ver algo como:
-
-```txt
-- algebra-basica: algebra-basica (12 pages, file: algebra-basica.pdf)
-```
-
-Para pedirle que use páginas concretas:
-
-```bash
-pnpm --filter @proxus/server run agent:tutor "Lee algebra-basica páginas 2-3 y crea un quiz corto"
-```
-
-Internamente el agente usa estos comandos:
-
-```txt
-materials list
-materials view <materialId> <pages>
-```
-
-Ejemplos de selección de páginas:
-
-```txt
-materials view algebra-basica 2
-materials view algebra-basica 2-4
-materials view algebra-basica 2,5-7
-```
-
-## 6. Qué sí versionar si necesitas material demo
-
-No subas `packages/server/.data`. Si una mejora necesita datos reproducibles, usa una de estas opciones:
-
-```txt
-packages/server/fixtures/materials/demo.pdf
-packages/server/fixtures/artifacts/*.json
-```
-
-Y documenta cómo copiarlos o generarlos hacia `.data`, por ejemplo con un script `seed:demo`.
-
-## 7. Flujo recomendado para explorar
-
-1. Añade 1-2 PDFs pequeños a `.data/materials/pdfs`.
-2. Ejecuta `pnpm run dev`.
-3. En la web, comprueba que aparecen en la sidebar.
-4. Pide al tutor que liste materiales.
-5. Pide una nota, quiz o test basado en páginas concretas.
-6. Abre el artifact generado y prueba resolverlo.
-7. Antes de entregar cambios, ejecuta los checks de [`docs/testing.md`](./testing.md).
 
 ## Problemas frecuentes
 
-### No aparece ningún PDF
+### El chat falla
 
-Comprueba:
+Verifica `.env`, la API key, el modelo y `OPENROUTER_TIMEOUT_MS`.
 
-```bash
-ls packages/server/.data/materials/pdfs
-pnpm --filter @proxus/server run agent:tutor "list my uploaded materials"
-```
+### La subida de PDF falla
 
-Asegúrate de que los archivos terminan en `.pdf`.
+Comprueba `http://127.0.0.1:8000/health`, `PDF_PROCESSOR_URL` y el timeout del procesador.
 
-### Error de Poppler
+### El servidor no encuentra Poppler
 
-Instala Poppler y verifica que los comandos están en `PATH`:
-
-```bash
-brew install poppler
-pdfinfo -v
-pdftoppm -v
-```
-
-### El tutor no usa el PDF
-
-Pídele explícitamente que use un material y páginas concretas:
-
-```txt
-Usa el material algebra-basica, páginas 2-4, y crea 3 preguntas tipo quiz.
-```
+Instala Poppler y confirma que `pdfinfo` y `pdftoppm` están disponibles en `PATH`.

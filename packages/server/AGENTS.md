@@ -8,6 +8,14 @@ These instructions apply to `packages/server` and extend the repository-root `AG
 - Browser requests must use the public `/api` routes. Never expose internal service URLs or require browser CORS for them.
 - Keep product and orchestration behavior in TypeScript; keep PDF document intelligence inside `services/pdf-processor`.
 
+## Feature-specific instructions
+
+Some server subsystems have additional implementation rules under `src/instructions/`. These files extend the repository-root and server instructions; they do not replace them.
+
+Before modifying a listed subsystem, read and follow its referenced instruction file. Keep detailed feature rules in the corresponding file instead of duplicating them in this `AGENTS.md`.
+
+- **AI agents / OpenRouter:** read `src/instructions/openrouter-agent.md` before changing agent runtime code, LLM/model integration, OpenRouter configuration, agent streaming, agent execution, or dependencies used by the agent stack. This includes changes under `src/domain/agents`, `src/infra/agents`, and any application/transport code that directly composes the agent runtime.
+
 ## Implementation policy
 
 - Prefer the smallest direct implementation that satisfies a current requirement.

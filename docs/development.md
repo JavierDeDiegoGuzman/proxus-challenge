@@ -22,6 +22,7 @@ Edita `.env`:
 ```env
 OPENROUTER_API_KEY=...
 OPENROUTER_MODEL=openrouter/free
+OPENROUTER_TIMEOUT_MS=120000
 PORT=3000
 PDF_PROCESSOR_URL=http://127.0.0.1:8000
 PDF_PROCESSOR_TIMEOUT_MS=120000
@@ -69,21 +70,8 @@ pnpm --filter @proxus/web run dev
 pnpm run typecheck
 pnpm --filter @proxus/web run build
 pnpm --filter @proxus/server run typecheck
+pnpm --filter @proxus/server run test:openrouter-agent
 pnpm --filter @proxus/server run test:pdf-processor
-pnpm --filter @proxus/server run eval:tutor:artifact-authoring
-```
-
-## CLI del tutor
-
-```bash
-pnpm --filter @proxus/server run agent:tutor "list my uploaded materials"
-pnpm --filter @proxus/server run agent:tutor "Crea un quiz corto de una pregunta sobre variables cualitativas"
-```
-
-Si pasas JSON al CLI y contiene espacios, envuélvelo en comillas simples:
-
-```bash
-artifacts create '{"kind":"quiz","title":"Demo","questions":[]}'
 ```
 
 ## Troubleshooting
@@ -107,7 +95,8 @@ Comprueba:
 
 - `.env` existe en la raíz,
 - `OPENROUTER_API_KEY` es válida,
-- `OPENROUTER_MODEL` apunta a un modelo disponible.
+- `OPENROUTER_MODEL` apunta a un modelo disponible,
+- la llamada termina antes de `OPENROUTER_TIMEOUT_MS`.
 
 ### La subida de PDF muestra que el procesador no está disponible
 
@@ -116,10 +105,6 @@ Comprueba:
 - el servicio responde en `http://127.0.0.1:8000/health`,
 - `PDF_PROCESSOR_URL` apunta a la dirección accesible desde el backend,
 - la extracción termina antes de `PDF_PROCESSOR_TIMEOUT_MS`.
-
-### La web no refresca artifacts tras crear uno
-
-El chat invalida queries al recibir tool results. Si estás debuggeando, refresca la página o revisa `packages/web/src/domain/tutor/invalidation.ts`.
 
 ### Cambié schemas y rompió todo
 

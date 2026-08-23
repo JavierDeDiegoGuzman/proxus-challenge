@@ -22,7 +22,7 @@
 - Update the changelog for every meaningful user-facing, architectural, API, data-model, functionality or operational change.
 - Do not log trivial refactors, formatting-only changes, dependency lockfile noise, or internal implementation details with no relevant impact.
 - Use Semantic Versioning: `MAJOR.MINOR.PATCH` with numerical values in format "0.0.0".
-  - `MAJOR`: breaking (new functionalities) or incompatible changes.
+  - `MAJOR`: breaking or incompatible changes.
   - `MINOR`: new backward-compatible functionality.
   - `PATCH`: backward-compatible fixes or small improvements.
 - Keep entries concise, factual, and implementation-independent.
@@ -119,6 +119,7 @@ Before presenting a task as complete:
 
 - Every test case in the web application, TypeScript backend, and services must include an extensive multi-line comment written in English.
 - Place the comment immediately before a JavaScript or TypeScript test declaration. For Python tests, use a multi-line docstring as the first statement in the test function.
+- Add inline comments for important implementation steps. The test documentation must make the scenario unambiguous without requiring the reader to infer its setup or assertions.
 - Use the following structure:
 
 ```text
@@ -131,7 +132,7 @@ HOW:
 ```
 
 - `WHAT` must explain the behavior, contract, or scenario being evaluated.
-- `HOW` must describe the test setup, executed action, and relevant assertions as numbered steps, with every step on its own physical line.
+- `HOW` must use as many numbered steps as needed to describe the test setup, executed action, and relevant assertions, with every step on its own physical line.
 - Mention important fixtures, mocks, test doubles, endpoints, inputs, and expected outputs when they are relevant to understanding the test.
 - Do not use a one-line comment or merely restate the test name. The comment must make the test understandable without first reading its implementation.
 
@@ -158,6 +159,8 @@ pnpm --filter @proxus/server run typecheck
 
 - `.env` lives at repo root.
 - `OPENROUTER_API_KEY` is required for the server to start.
+- `OPENROUTER_MODEL` selects the model and defaults to `openrouter/free` for development.
+- `OPENROUTER_TIMEOUT_MS` bounds model requests and defaults to `120000`.
 - `PDF_PROCESSOR_URL` configures the internal processor base URL and defaults to `http://127.0.0.1:8000`.
 - `PDF_PROCESSOR_TIMEOUT_MS` bounds one synchronous extraction request and defaults to `120000`.
 - Poppler commands `pdfinfo` and `pdftoppm` are required for the server to start.

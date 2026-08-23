@@ -1,6 +1,6 @@
 # Recursos recomendados
 
-Esta lista no es obligatoria para completar el challenge. Sirve para orientar a personas que no hayan trabajado mucho con Effect, agentes o evals.
+Esta lista sirve para orientar a personas que no hayan trabajado mucho con Effect, agentes o evals.
 
 ## Effect
 
@@ -42,9 +42,8 @@ Ideas clave aplicables aquí:
 
 ## Posibles evals para este repo
 
-- El tutor lista materiales cuando el usuario lo pide.
-- El tutor crea un `quiz` válido con opciones `{ id, text }`.
-- El tutor usa `materials view` antes de responder sobre un PDF concreto.
-- Un intento de quiz se corrige con score y feedback por pregunta.
-- El agente no inventa información cuando no hay materiales relevantes.
-- Los tool errors producen una respuesta útil, no una caída de la app.
+- El tutor conserva correctamente el contexto de varios turnos.
+- El stream entrega snapshots acumulativos en el orden esperado.
+- Los errores del proveedor permanecen en el canal de error tipado.
+- La cancelación del consumidor interrumpe la petición en curso.
+- El tutor reconoce los límites de la información disponible en la conversación.

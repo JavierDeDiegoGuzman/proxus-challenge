@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0 - 2026-08-24
+
+### Removed
+
+- Removed the obsolete custom agent harness, standalone demos, tools, session persistence, and eval runtime.
+
 ## 2.2.0 - 2026-08-23
 
 ### Added

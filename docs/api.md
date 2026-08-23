@@ -32,7 +32,7 @@ GET /api/materials/
 GET /api/materials/:id
 ```
 
-Los materiales representan PDFs disponibles para el tutor. El server puede renderizar páginas vía Poppler para que el modelo configurado las procese como imágenes.
+Los materiales representan PDFs locales disponibles a través de la API. El server puede inspeccionar y renderizar sus páginas mediante Poppler.
 
 ### Documents
 
@@ -106,7 +106,7 @@ Formato correcto para multiple choice:
 }
 ```
 
-El CLI tolera options como strings y las normaliza, pero el contrato estable usa `{ id, text }`.
+El contrato estable representa cada opción como `{ id, text }`.
 
 ## Cliente web
 
@@ -114,3 +114,5 @@ El CLI tolera options como strings y las normaliza, pero el contrato estable usa
 - Runtime Effect: `packages/web/src/lib/runtime.ts`
 - Acción de extracción: `packages/web/src/domain/documents/atoms.ts`
 - Streaming tutor: `packages/web/src/domain/tutor/stream.ts`
+
+El helper de streaming existe, pero el componente `Chat` actual todavía muestra respuestas dummy y no lo invoca.

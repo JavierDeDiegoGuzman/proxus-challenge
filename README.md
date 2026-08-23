@@ -1,6 +1,6 @@
 # Proxus Product Engineer Challenge
 
-Template de inicio para explorar un caso fullstack + AI inspirado en Proxus: un tutor académico que usa materiales PDF, crea artefactos de estudio y permite resolver quizzes/tests desde una UI web.
+Aplicación fullstack inspirada en Proxus con tutor académico conversacional, workspace de lectura de PDFs y artefactos de estudio.
 
 El objetivo del repo no es ser una app cerrada, sino una base razonable para que una persona candidata pueda demostrar criterio de producto, arquitectura fullstack y uso pragmático de AI.
 
@@ -13,7 +13,7 @@ El objetivo del repo no es ser una app cerrada, sino una base razonable para que
 - Contratos compartidos: `packages/shared`.
 - Persistencia local simple: filesystem bajo `packages/server/.data` (`.data` está ignorado por git).
 - Extracción de PDFs: microservicio Python con Docling bajo `services/pdf-processor`, accesible únicamente desde el backend TypeScript.
-- Renderizado de materiales para el tutor: Poppler (`pdfinfo`, `pdftoppm`).
+- Inspección y renderizado de PDFs locales: Poppler (`pdfinfo`, `pdftoppm`).
 
 ## Estructura
 
@@ -31,7 +31,7 @@ docs/
   architecture.md     # Mapa de arquitectura actual
   development.md      # Setup, scripts y troubleshooting
   effect-primer.md    # Lectura rápida de Effect para este repo
-  ai-agent.md         # Cómo funciona el tutor/agent harness
+  ai-agent.md         # Cómo funciona el tutor con AgentService y OpenRouter
   api.md              # Endpoints principales
   testing.md          # Checks y QA manual
   data.md             # Datos locales y storage
@@ -89,24 +89,18 @@ URLs por defecto:
 ```bash
 pnpm run typecheck
 pnpm --filter @proxus/web run build
+pnpm --filter @proxus/server run test:openrouter-agent
 pnpm --filter @proxus/server run test:pdf-processor
-pnpm --filter @proxus/server run agent:tutor "list my uploaded materials"
-pnpm --filter @proxus/server run agent:tutor "Crea un quiz corto de una pregunta"
 ```
 
 ## Por dónde empezar si estás evaluando el proyecto
 
-1. Lee [`CHALLENGE.md`](./CHALLENGE.md) para entender el contexto y cómo enfocar una mejora.
-2. Lee [`docs/getting-started.md`](./docs/getting-started.md) para orientarte y añadir PDFs locales.
-3. Lee [`docs/architecture.md`](./docs/architecture.md) para ubicarte en paquetes y capas.
-4. Si Effect no te resulta familiar, lee [`docs/effect-primer.md`](./docs/effect-primer.md) y [`docs/resources.md`](./docs/resources.md).
-5. Ejecuta `pnpm run dev` y prueba el flujo:
-   - lista materiales,
-   - pide al tutor crear un quiz,
-   - abre el artefacto en el workspace,
-   - resuélvelo y revisa correcciones.
-6. Si necesitas más detalle sobre storage local, sigue [`docs/data.md`](./docs/data.md); no subas `.data`.
-7. Antes de entregar cambios, ejecuta [`docs/testing.md`](./docs/testing.md).
+1. Lee [`docs/getting-started.md`](./docs/getting-started.md) para configurar el entorno y probar la aplicación.
+2. Lee [`docs/architecture.md`](./docs/architecture.md) para ubicarte en paquetes y capas.
+3. Si Effect no te resulta familiar, lee [`docs/effect-primer.md`](./docs/effect-primer.md) y [`docs/resources.md`](./docs/resources.md).
+4. Ejecuta `pnpm run dev`, crea un proyecto y prueba el workspace PDF; usa [`docs/testing.md`](./docs/testing.md) para verificar el endpoint del tutor.
+5. Si necesitas más detalle sobre storage local, sigue [`docs/data.md`](./docs/data.md); no subas `.data`.
+6. Antes de entregar cambios, ejecuta [`docs/testing.md`](./docs/testing.md).
 
 ## Nota sobre runtime y package manager
 

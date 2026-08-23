@@ -7,50 +7,46 @@ Desde la raíz:
 ```bash
 pnpm run typecheck
 pnpm --filter @proxus/web run build
-```
-
-Para backend solamente:
-
-```bash
-pnpm --filter @proxus/server run typecheck
+pnpm --filter @proxus/server run test:openrouter-agent
 pnpm --filter @proxus/server run test:pdf-processor
 ```
 
-## Evals / smoke tests AI
-
-Requieren `.env` con `OPENROUTER_API_KEY`.
+Para el procesador Python:
 
 ```bash
-pnpm --filter @proxus/server run eval:tutor:artifact-authoring
-pnpm --filter @proxus/server run agent:tutor "Crea un quiz corto de una pregunta sobre variables cualitativas"
+cd services/pdf-processor
+uv run ruff check .
+uv run ruff format --check .
+uv run pytest
 ```
+
+La suite de OpenRouter usa un cliente determinista y no necesita API key. Comprueba configuración, petición básica, errores tipados, streaming y cancelación.
 
 ## QA manual recomendado
 
-1. Arranca app completa:
+1. Arranca `services/pdf-processor` siguiendo su README.
+2. Arranca backend y web con `pnpm run dev`.
+3. Abre `http://localhost:5173` y crea un proyecto.
+4. Sube un PDF textual de al menos dos páginas.
+5. Verifica que cada página aparece separada, numerada y con texto seleccionable.
+6. Crea highlights dentro de una página y atravesando dos páginas; comprueba que siguen asociados al texto correcto.
+7. Crea, edita y elimina notas asociadas a una selección.
+8. Envía mensajes en dos proyectos y comprueba que el chat dummy mantiene historiales separados.
+9. Prueba un PDF inválido y verifica que aparece el error estructurado del backend.
+10. Verifica el stream del tutor fuera de la UI:
 
-   ```bash
-   pnpm run dev
-   ```
+    ```bash
+    curl --no-buffer \
+      --header 'content-type: application/json' \
+      --data '{"messages":[],"input":"Explain derivatives briefly."}' \
+      http://localhost:3000/api/tutor/chat/stream
+    ```
 
-2. Arranca `services/pdf-processor` siguiendo su README.
-3. Abre `http://localhost:5173`.
-4. Crea un proyecto y sube un PDF con al menos dos páginas.
-5. Verifica que cada página aparece en una superficie separada y numerada en su parte inferior.
-6. Crea un highlight dentro de una página y otro con una selección que atraviese dos páginas; comprueba que ambos siguen asociados al texto correcto.
-7. Comprueba que la sidebar lista materiales y artifacts.
-8. Pide al tutor crear un quiz.
-9. Selecciona el artifact creado.
-10. Responde preguntas y envía intento.
-11. Verifica:
-   - score total,
-   - corrección por pregunta,
-   - opción `try again`,
-   - layout sin workspace cuando no hay artifact seleccionado.
+El QA manual del endpoint del tutor requiere una `.env` con `OPENROUTER_API_KEY` válida y un `OPENROUTER_MODEL` disponible. La integración del componente `Chat` con ese endpoint sigue pendiente.
 
-## Qué reportar en una entrega
+## Qué reportar
 
 - Checks ejecutados y resultado.
 - Flujo manual probado.
 - Limitaciones conocidas.
-- Si no se pudo probar AI por falta de API key, indícalo explícitamente.
+- Si no se pudo probar OpenRouter por falta de API key, indícalo explícitamente.
