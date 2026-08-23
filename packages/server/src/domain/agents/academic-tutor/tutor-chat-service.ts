@@ -1,18 +1,19 @@
 import { Context, Effect, Layer, Stream } from "effect";
-import { LanguageModel } from "effect/unstable/ai";
 import type { TutorChatRequest, TutorChatResponse, TutorChatStreamEvent } from "@proxus/shared";
-import { ArtifactRepository } from "../../artifacts/artifact.ts";
-import { MaterialRepository } from "../../materials/material.ts";
-import { AgentSession } from "../harness/index.ts";
-import { makeAcademicTutorHarness } from "../academic-tutor.ts";
+import { AgentService } from "../agent-service.ts";
+
+const academicTutorInstructions = `You are an academic tutor agent.
+
+You help students understand academic material.
+Be precise, pedagogical, and honest about what you can infer from the conversation.`;
 
 export interface TutorChatService {
   readonly sendMessage: (
     input: TutorChatRequest
-  ) => Effect.Effect<TutorChatResponse, unknown, LanguageModel.LanguageModel>;
+  ) => Effect.Effect<TutorChatResponse, unknown>;
   readonly streamMessage: (
     input: TutorChatRequest
-  ) => Stream.Stream<TutorChatStreamEvent, unknown, LanguageModel.LanguageModel>;
+  ) => Stream.Stream<TutorChatStreamEvent, unknown>;
 }
 
 export const TutorChatService = Context.Service<TutorChatService>(
@@ -22,25 +23,19 @@ export const TutorChatService = Context.Service<TutorChatService>(
 export const TutorChatServiceLive = Layer.effect(
   TutorChatService,
   Effect.gen(function* () {
-    const materialRepository = yield* MaterialRepository;
-    const artifactRepository = yield* ArtifactRepository;
-    const harness = makeAcademicTutorHarness(materialRepository, artifactRepository);
-    const session = AgentSession.make(harness);
+    const agent = yield* AgentService;
 
-    const sessionInput = (input: TutorChatRequest) => ({
+    const agentInput = (input: TutorChatRequest) => ({
       input: input.input,
       messages: input.messages,
-      maxSteps: input.maxSteps ?? 8
+      instructions: academicTutorInstructions
     });
 
     return {
-      sendMessage: (input) => session.run(sessionInput(input)).pipe(
-        Effect.provide(harness.layer)
-      ),
-      streamMessage: (input) => session.stream(sessionInput(input)).pipe(
+      sendMessage: (input) => agent.run(agentInput(input)),
+      streamMessage: (input) => agent.stream(agentInput(input)).pipe(
         Stream.map((message): TutorChatStreamEvent => ({ type: "message", message })),
-        Stream.concat(Stream.succeed({ type: "done" as const })),
-        Stream.provide(harness.layer)
+        Stream.concat(Stream.succeed({ type: "done" as const }))
       )
     };
   })

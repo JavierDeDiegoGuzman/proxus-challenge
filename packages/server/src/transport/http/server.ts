@@ -3,11 +3,10 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { createServer } from "node:http";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/unstable/http";
 import { HttpApiBuilder, HttpApiScalar } from "effect/unstable/httpapi";
-import { LanguageModel } from "effect/unstable/ai";
 import { ProxusApi, TutorChatRequest, TutorChatStreamEvent } from "@proxus/shared";
-import { OpenRouterModel } from "../../domain/agents/openrouter.ts";
 import { TutorChatService, TutorChatServiceLive } from "../../domain/agents/academic-tutor/tutor-chat-service.ts";
 import { FileArtifactRepository } from "../../infra/artifacts/file-artifact-repository.ts";
+import { OpenRouterAgentServiceLive } from "../../infra/agents/openrouter-agent-service.ts";
 import { PdfProcessorClientLive } from "../../infra/documents/pdf-processor-client.ts";
 import { FileMaterialRepository } from "../../infra/materials/file-material-repository.ts";
 import { PopplerPdfService } from "../../infra/materials/poppler-pdf-service.ts";
@@ -32,9 +31,7 @@ const TutorStreamRoute = HttpRouter.add("POST", "/api/tutor/chat/stream", () =>
   Effect.gen(function* () {
     const input = yield* HttpServerRequest.schemaBodyJson(TutorChatRequest);
     const tutor = yield* TutorChatService;
-    const languageModel = yield* LanguageModel.LanguageModel;
     const body = tutor.streamMessage(input).pipe(
-      Stream.provideService(LanguageModel.LanguageModel, languageModel),
       Stream.map(encodeNdjson)
     );
 
@@ -50,9 +47,8 @@ const TutorStreamRoute = HttpRouter.add("POST", "/api/tutor/chat/stream", () =>
 
 const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, TutorStreamRoute);
 
-const DomainLive = Layer.mergeAll(
-  TutorChatServiceLive,
-  OpenRouterModel
+const DomainLive = TutorChatServiceLive.pipe(
+  Layer.provide(OpenRouterAgentServiceLive)
 );
 
 const InfraLive = Layer.mergeAll(
