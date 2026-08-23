@@ -4,8 +4,7 @@ import { AgentMessage } from "../schemas/agent-message.ts";
 
 export const TutorChatRequest = Schema.Struct({
   messages: Schema.Array(AgentMessage),
-  input: Schema.String,
-  maxSteps: Schema.optional(Schema.Number)
+  input: Schema.String
 });
 export type TutorChatRequest = typeof TutorChatRequest.Type;
 

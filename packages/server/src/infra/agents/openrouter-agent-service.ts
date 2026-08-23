@@ -26,42 +26,16 @@ const executionError = (cause: unknown) => new AgentExecutionError({ cause });
 
 /** Converts persisted provider-neutral history and the new user input into OpenRouter items. */
 function toOpenRouterInput(messages: readonly AgentMessage[], input: string) {
-  const history: ChatMessages[] = messages.map((message): ChatMessages => {
-    switch (message.role) {
-      case "user":
-      case "assistant":
-        return { role: message.role, content: message.content };
-      case "tool-call":
-        return {
-          role: "user",
-          content: `Tool call ${message.name}: ${formatUnknown(message.input)}`
-        };
-      case "tool-result":
-        return {
-          role: "user",
-          content: `Tool result ${message.name}${message.isFailure ? " failure" : ""}: ${formatUnknown(message.result)}`
-        };
-    }
-  });
+  const history: ChatMessages[] = messages.map((message): ChatMessages => ({
+    role: message.role,
+    content: message.content
+  }));
 
   // The SDK declaration widens this result to InputsUnion, although array input always maps to items.
   return fromChatMessages([
     ...history,
     { role: "user", content: input }
   ]) as Item[];
-}
-
-/** Serializes legacy tool history without leaking SDK-specific message types into the domain. */
-function formatUnknown(value: unknown): string {
-  if (typeof value === "string") {
-    return value;
-  }
-
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return String(value);
-  }
 }
 
 /** Streams cumulative assistant-message snapshots and cancels the SDK run when consumption stops. */
