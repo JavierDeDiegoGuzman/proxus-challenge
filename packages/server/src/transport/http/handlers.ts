@@ -1,9 +1,10 @@
-import { Effect, Layer } from "effect";
+import { Effect, FileSystem, Layer } from "effect";
 import { HttpApiBuilder } from "effect/unstable/httpapi";
 import { ProxusApi } from "@proxus/shared";
 import { TutorChatService } from "../../domain/agents/academic-tutor/tutor-chat-service.ts";
 import { ArtifactRepository, type Artifact } from "../../domain/artifacts/artifact.ts";
 import { MaterialRepository } from "../../domain/materials/material.ts";
+import { PdfProcessorClient } from "../../infra/documents/pdf-processor-client.ts";
 
 export const TutorHttpHandlers = HttpApiBuilder.group(
   ProxusApi,
@@ -60,8 +61,33 @@ export const ArtifactsHttpHandlers = HttpApiBuilder.group(
   })
 );
 
+export const DocumentsHttpHandlers = HttpApiBuilder.group(
+  ProxusApi,
+  "documents",
+  Effect.fn(function* (handlers) {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const pdfProcessor = yield* PdfProcessorClient;
+
+    return handlers.handle("extract", ({ payload }) =>
+      fileSystem.readFile(payload.file.path).pipe(
+        Effect.mapError(() => ({
+          code: "PDF_PROCESSOR_UNAVAILABLE" as const,
+          message: "The PDF processing service is unavailable.",
+          details: {}
+        })),
+        Effect.flatMap((bytes) => pdfProcessor.extract({
+          bytes,
+          fileName: payload.file.name,
+          contentType: payload.file.contentType
+        }))
+      )
+    );
+  })
+);
+
 export const HttpHandlersLive = Layer.mergeAll(
   TutorHttpHandlers,
   MaterialsHttpHandlers,
-  ArtifactsHttpHandlers
+  ArtifactsHttpHandlers,
+  DocumentsHttpHandlers
 );

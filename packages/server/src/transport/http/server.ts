@@ -8,6 +8,7 @@ import { ProxusApi, TutorChatRequest, TutorChatStreamEvent } from "@proxus/share
 import { OpenRouterModel } from "../../domain/agents/openrouter.ts";
 import { TutorChatService, TutorChatServiceLive } from "../../domain/agents/academic-tutor/tutor-chat-service.ts";
 import { FileArtifactRepository } from "../../infra/artifacts/file-artifact-repository.ts";
+import { PdfProcessorClientLive } from "../../infra/documents/pdf-processor-client.ts";
 import { FileMaterialRepository } from "../../infra/materials/file-material-repository.ts";
 import { PopplerPdfService } from "../../infra/materials/poppler-pdf-service.ts";
 import { HttpHandlersLive } from "./handlers.ts";
@@ -58,7 +59,8 @@ const InfraLive = Layer.mergeAll(
   FileMaterialRepository.layer(".data/materials/pdfs").pipe(
     Layer.provide(PopplerPdfService.layer)
   ),
-  FileArtifactRepository.layer(".data/artifacts")
+  FileArtifactRepository.layer(".data/artifacts"),
+  PdfProcessorClientLive
 );
 
 export const HttpServerLive = HttpRouter.serve(Routes).pipe(
