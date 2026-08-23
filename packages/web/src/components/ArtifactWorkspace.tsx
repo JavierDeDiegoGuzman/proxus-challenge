@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 
+import { useAtomSet } from "@effect/atom-react";
 import {
   useEffect,
   useRef,
@@ -8,8 +9,6 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent
 } from "react";
-import { GlobalWorkerOptions, getDocument } from "pdfjs-dist";
-import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import type {
   HighlightColor,
   NoteAction,
@@ -17,8 +16,7 @@ import type {
   TextHighlight,
   WorkspaceNote
 } from "../App.tsx";
-
-GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+import { extractDocumentAction } from "../domain/documents/atoms.ts";
 
 interface ArtifactWorkspaceProps {
   readonly project: PdfProject | undefined;
@@ -91,6 +89,7 @@ export function ArtifactWorkspace({
   onPdfUploaded,
   onUpdateProject
 }: ArtifactWorkspaceProps) {
+  const extractDocument = useAtomSet(extractDocumentAction, { mode: "promise" });
   const [selectedPassage, setSelectedPassage] = useState<SelectedPassage>();
   const [selectionError, setSelectionError] = useState<string>();
   const [uploadError, setUploadError] = useState<string>();
@@ -134,16 +133,14 @@ export function ArtifactWorkspace({
     setUploadError(undefined);
 
     try {
-      const extracted = await extractPdfText(file);
-      if (extracted.text.trim().length === 0) {
-        throw new Error("This PDF has no selectable text. Image-only PDFs require OCR.");
-      }
+      const extracted = await extractDocument(file);
 
       onUpdateProject(project.id, (current) => ({
         ...current,
         title: file.name.replace(/\.pdf$/iu, ""),
         fileName: file.name,
         pageCount: extracted.pageCount,
+        pages: extracted.pages,
         text: extracted.text,
         highlights: [],
         notes: []
@@ -693,41 +690,6 @@ export function NotesPanel({
       </div>
     </aside>
   );
-}
-
-/**
- * Extracts readable text and the real page count from a PDF in the browser.
- *
- * @param file - PDF file selected by the user.
- * @returns Extracted text grouped by page together with the document's page count.
- * @throws An error when the PDF exceeds the supported twenty-page limit or cannot be parsed.
- */
-async function extractPdfText(file: File): Promise<{ readonly text: string; readonly pageCount: number }> {
-  const loadingTask = getDocument({ data: await file.arrayBuffer() });
-  const pdf = await loadingTask.promise;
-  const pages: string[] = [];
-
-  try {
-    if (pdf.numPages > MAX_PDF_PAGES) {
-      throw new Error(`This PDF has ${pdf.numPages} pages. The system supports a maximum of ${MAX_PDF_PAGES} pages.`);
-    }
-
-    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-      const page = await pdf.getPage(pageNumber);
-      const content = await page.getTextContent();
-      const text = content.items
-        .map((item) => "str" in item ? `${item.str}${item.hasEOL ? "\n" : " "}` : "")
-        .join("")
-        .replace(/[ \t]+\n/gu, "\n")
-        .replace(/ {2,}/gu, " ")
-        .trim();
-      pages.push(`Page ${pageNumber}\n\n${text}`);
-    }
-
-    return { text: pages.join("\n\n"), pageCount: pdf.numPages };
-  } finally {
-    await loadingTask.destroy();
-  }
 }
 
 /**

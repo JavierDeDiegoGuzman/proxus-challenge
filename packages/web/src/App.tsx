@@ -1,3 +1,4 @@
+import type { CanonicalPage } from "@proxus/shared";
 import { useMemo, useRef, useState } from "react";
 import { ArtifactWorkspace, NotesPanel } from "./components/ArtifactWorkspace.tsx";
 import { Chat } from "./components/Chat.tsx";
@@ -27,6 +28,7 @@ export interface PdfProject {
   readonly title: string;
   readonly fileName?: string;
   readonly pageCount?: number;
+  readonly pages?: readonly CanonicalPage[];
   readonly text?: string;
   readonly highlights: readonly TextHighlight[];
   readonly notes: readonly WorkspaceNote[];
