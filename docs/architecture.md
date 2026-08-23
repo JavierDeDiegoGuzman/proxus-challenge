@@ -16,6 +16,7 @@ flowchart LR
       Http["HTTP API"]
       Stream["NDJSON Stream"]
       Handlers["HTTP Handlers"]
+      Documents["Document extraction handler"]
     end
 
     subgraph Domain["Domain"]
@@ -37,6 +38,7 @@ flowchart LR
   subgraph External["External"]
     OpenRouter["OpenRouter"]
     Poppler["Poppler CLI"]
+    PdfProcessor["Python PDF processor\nFastAPI + Docling"]
   end
 
   subgraph Storage["Local .data"]
@@ -54,6 +56,8 @@ flowchart LR
   Handlers --> Tutor
   Handlers --> Materials
   Handlers --> Artifacts
+  Http --> Documents
+  Documents --> PdfProcessor
   Tutor --> Harness
   Harness --> Materials
   Harness --> Artifacts
@@ -77,6 +81,9 @@ El repo está organizado como monorepo `pnpm`:
 - `packages/shared`: contratos de API y schemas compartidos.
 - `packages/server`: dominio, infraestructura y transporte HTTP.
 - `packages/web`: UI React y estado cliente.
+- `services/pdf-processor`: extracción canónica de texto y metadatos por página.
+
+La web nunca llama directamente al procesador Python. El backend TypeScript recibe el multipart público, delega la extracción y valida el documento canónico antes de devolverlo.
 
 ## Dirección de dependencias
 
@@ -134,6 +141,7 @@ flowchart TB
     FileMaterials["infra/materials\nFileMaterialRepository"]
     Poppler["infra/materials\nPopplerPdfService"]
     FileArtifacts["infra/artifacts\nFileArtifactRepository"]
+    PdfProcessorClient["infra/documents\nPdfProcessorClient"]
     FileSessions["infra/agents\nFileSessionRepository"]
     NodePlatform["@effect/platform-node"]
   end
@@ -141,6 +149,7 @@ flowchart TB
   subgraph External["External systems"]
     OpenRouter["OpenRouter API"]
     PopplerCli["pdfinfo / pdftoppm"]
+    PdfProcessor["services/pdf-processor\nFastAPI + Docling"]
     Data["packages/server/.data"]
   end
 
@@ -162,6 +171,8 @@ flowchart TB
   Poppler --> PopplerCli
   FileArtifacts --> Data
   FileSessions --> Data
+  Handlers --> PdfProcessorClient
+  PdfProcessorClient --> PdfProcessor
   Infra --> NodePlatform
 ```
 
@@ -196,9 +207,10 @@ Archivos principales:
 - `packages/server/src/infra/artifacts/file-artifact-repository.ts`
 - `packages/server/src/infra/materials/file-material-repository.ts`
 - `packages/server/src/infra/materials/poppler-pdf-service.ts`
+- `packages/server/src/infra/documents/pdf-processor-client.ts`
 - `packages/server/src/domain/agents/openrouter.ts`
 
-Esta capa implementa los puertos del dominio usando tecnología concreta: archivos JSON, PDFs locales, comandos Poppler, OpenRouter y servicios de Node.
+Esta capa implementa los puertos y adaptadores usando tecnología concreta: archivos JSON, PDFs locales, comandos Poppler, OpenRouter, el procesador Python y servicios de Node.
 
 Nota: `openrouter.ts` está bajo `domain/agents` por cercanía al agente, pero conceptualmente actúa como adapter de infraestructura para `LanguageModel`. Es una de las zonas que un candidato podría reorganizar si quiere dejar las capas más limpias.
 
@@ -280,9 +292,12 @@ Streaming tutor:
 
 La UI mantiene estado local para cosas efímeras como input del chat, artifact seleccionado y respuestas del formulario.
 
+El workspace envía cada PDF a `POST /api/documents/extract` y renderiza las páginas canónicas devueltas. Los números de página son presentación visual y no forman parte del texto seleccionable, por lo que los highlights conservan offsets UTF-16 estables.
+
 ## Trade-offs actuales
 
 - Persistencia por filesystem: simple y fácil de inspeccionar, no orientada a concurrencia fuerte.
 - Algunas rutas usan Effect HTTP API; el stream del chat usa NDJSON manual.
+- La extracción es síncrona y requiere que el procesador Python esté disponible; no hay cola ni reintentos automáticos.
 - Hay schemas de artifacts en `shared` y dominio server; hay que evitar drift si se cambian.
 - El proyecto prioriza legibilidad para challenge sobre completitud productiva.

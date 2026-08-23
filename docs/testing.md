@@ -13,6 +13,7 @@ Para backend solamente:
 
 ```bash
 pnpm --filter @proxus/server run typecheck
+pnpm --filter @proxus/server run test:pdf-processor
 ```
 
 ## Evals / smoke tests AI
@@ -32,12 +33,16 @@ pnpm --filter @proxus/server run agent:tutor "Crea un quiz corto de una pregunta
    pnpm run dev
    ```
 
-2. Abre `http://localhost:5173`.
-3. Comprueba que la sidebar lista materiales y artifacts.
-4. Pide al tutor crear un quiz.
-5. Selecciona el artifact creado.
-6. Responde preguntas y envía intento.
-7. Verifica:
+2. Arranca `services/pdf-processor` siguiendo su README.
+3. Abre `http://localhost:5173`.
+4. Crea un proyecto y sube un PDF con al menos dos páginas.
+5. Verifica que cada página aparece en una superficie separada y numerada en su parte inferior.
+6. Crea un highlight dentro de una página y otro con una selección que atraviese dos páginas; comprueba que ambos siguen asociados al texto correcto.
+7. Comprueba que la sidebar lista materiales y artifacts.
+8. Pide al tutor crear un quiz.
+9. Selecciona el artifact creado.
+10. Responde preguntas y envía intento.
+11. Verifica:
    - score total,
    - corrección por pregunta,
    - opción `try again`,

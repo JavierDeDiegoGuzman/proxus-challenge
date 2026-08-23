@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.1.0 - 2026-08-23
+
+### Added
+
+- Added a backend document extraction endpoint backed by the private PDF processor.
+
+### Changed
+
+- Routed PDF uploads through canonical server-side extraction and displayed the result as separate numbered pages.
+
+### Removed
+
+- Removed browser-side PDF parsing and its PDF.js dependency.
+
 ## 2.0.0 - 2026-08-22
 
 ### Added

@@ -34,6 +34,44 @@ GET /api/materials/:id
 
 Los materiales representan PDFs disponibles para el tutor. El server puede renderizar páginas vía Poppler para que el modelo configurado las procese como imágenes.
 
+### Documents
+
+```http
+POST /api/documents/extract
+Content-Type: multipart/form-data
+```
+
+Acepta exactamente un campo `file` de hasta 50 MiB. El backend delega la extracción al servicio Python privado y devuelve el documento canónico:
+
+```json
+{
+  "schemaVersion": 1,
+  "contentHash": "sha256",
+  "pageCount": 1,
+  "offsetEncoding": "utf-16",
+  "pageSeparator": "\n\n",
+  "text": "Canonical page text",
+  "pages": [
+    {
+      "pageNumber": 1,
+      "text": "Canonical page text",
+      "startOffset": 0,
+      "endOffset": 19
+    }
+  ]
+}
+```
+
+Errores estables:
+
+- `400 INVALID_PDF`
+- `413 PDF_TOO_LARGE`
+- `422 PDF_PAGE_LIMIT_EXCEEDED`
+- `422 PDF_NO_SELECTABLE_TEXT`
+- `422 PDF_PASSWORD_PROTECTED`
+- `500 PDF_EXTRACTION_FAILED`
+- `502 PDF_PROCESSOR_UNAVAILABLE`
+
 ### Artifacts
 
 ```http
@@ -72,6 +110,7 @@ El CLI tolera options como strings y las normaliza, pero el contrato estable usa
 
 ## Cliente web
 
-- Cliente API: `packages/web/src/api/client.ts`
+- Cliente API: `packages/web/src/api-client/client.ts`
 - Runtime Effect: `packages/web/src/lib/runtime.ts`
+- Acción de extracción: `packages/web/src/domain/documents/atoms.ts`
 - Streaming tutor: `packages/web/src/domain/tutor/stream.ts`

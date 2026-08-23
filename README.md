@@ -12,7 +12,8 @@ El objetivo del repo no es ser una app cerrada, sino una base razonable para que
 - Frontend: React 19, Vite, Tailwind v4, `@effect/atom-react`.
 - Contratos compartidos: `packages/shared`.
 - Persistencia local simple: filesystem bajo `packages/server/.data` (`.data` está ignorado por git).
-- PDFs: Poppler (`pdfinfo`, `pdftoppm`) para renderizar páginas que el modelo multimodal puede analizar como imágenes.
+- Extracción de PDFs: microservicio Python con Docling bajo `services/pdf-processor`, accesible únicamente desde el backend TypeScript.
+- Renderizado de materiales para el tutor: Poppler (`pdfinfo`, `pdftoppm`).
 
 ## Estructura
 
@@ -21,6 +22,9 @@ packages/
   shared/      # Schemas y contratos HTTP compartidos entre server y web
   server/      # Backend Node + Effect, tutor agent, materiales y artifacts
   web/         # App React + proxy /api hacia el backend
+
+services/
+  pdf-processor/  # Extracción canónica de PDFs con Python, FastAPI y Docling
 
 docs/
   getting-started.md  # Cómo orientarse en la repo y añadir PDFs locales
@@ -40,6 +44,7 @@ Requisitos:
 
 - Node.js 20+.
 - pnpm instalado.
+- CPython 3.12 y `uv`, o Docker, para ejecutar el procesador de PDFs.
 - Poppler instalado (`pdfinfo` y `pdftoppm`) si quieres usar PDFs.
 - Una API key de OpenRouter para probar el agente AI.
 
@@ -56,7 +61,16 @@ cp .env.example .env
 # edita OPENROUTER_API_KEY
 ```
 
-Arranca backend + frontend:
+Arranca el procesador en un terminal siguiendo su [`README`](./services/pdf-processor/README.md):
+
+```bash
+cd services/pdf-processor
+uv sync --frozen
+uv run docling-tools models download layout tableformer
+uv run uvicorn proxus_document_processor.main:app --reload
+```
+
+Arranca backend + frontend desde la raíz en otro terminal:
 
 ```bash
 pnpm run dev
@@ -68,12 +82,14 @@ URLs por defecto:
 - API: <http://localhost:3000>
 - Docs OpenAPI/Scalar: <http://localhost:3000/docs>
 - OpenAPI JSON: <http://localhost:3000/openapi.json>
+- Salud del procesador, solo para diagnóstico local: <http://127.0.0.1:8000/health>
 
 ## Comandos útiles
 
 ```bash
 pnpm run typecheck
 pnpm --filter @proxus/web run build
+pnpm --filter @proxus/server run test:pdf-processor
 pnpm --filter @proxus/server run agent:tutor "list my uploaded materials"
 pnpm --filter @proxus/server run agent:tutor "Crea un quiz corto de una pregunta"
 ```
