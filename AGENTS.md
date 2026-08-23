@@ -115,6 +115,26 @@ Before presenting a task as complete:
 
 ## Testing / checks
 
+### Test documentation
+
+- Every test case in the web application, TypeScript backend, and services must include an extensive multi-line comment written in English.
+- Place the comment immediately before a JavaScript or TypeScript test declaration. For Python tests, use a multi-line docstring as the first statement in the test function.
+- Use the following structure:
+
+```text
+WHAT: Verifies that an image-only PDF is rejected when OCR is disabled.
+
+HOW:
+1. Builds a minimal image-only PDF fixture.
+2. Uploads it through the document extraction endpoint.
+3. Verifies the HTTP status and the PDF_NO_SELECTABLE_TEXT error code.
+```
+
+- `WHAT` must explain the behavior, contract, or scenario being evaluated.
+- `HOW` must describe the test setup, executed action, and relevant assertions as numbered steps, with every step on its own physical line.
+- Mention important fixtures, mocks, test doubles, endpoints, inputs, and expected outputs when they are relevant to understanding the test.
+- Do not use a one-line comment or merely restate the test name. The comment must make the test understandable without first reading its implementation.
+
 Use the existing scripts:
 
 ```sh

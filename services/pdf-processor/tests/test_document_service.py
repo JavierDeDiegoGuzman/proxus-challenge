@@ -12,14 +12,27 @@ from proxus_document_processor.document_service import (
 
 
 def test_normalization_is_conservative_and_deterministic() -> None:
-    """Normalize NFC, line endings, NBSP and trailing whitespace without semantic cleanup."""
+    """WHAT: Verifies conservative and deterministic page-text normalization.
+
+    HOW:
+    1. Builds text with decomposed Unicode, NBSP, mixed line endings, and trailing spaces.
+    2. Normalizes the source with the canonical page-text function.
+    3. Verifies the exact NFC-normalized output without additional semantic cleanup.
+    """
     source = "  Cafe\u0301\u00a0  \r\nSecond\t \rThird  \n"
 
     assert normalize_page_text(source) == "Café\nSecond\nThird"
 
 
 def test_canonical_pages_compose_with_utf16_offsets() -> None:
-    """Prove canonical composition and offsets using an emoji and a preserved empty page."""
+    """WHAT: Verifies canonical composition and JavaScript-compatible UTF-16 page offsets.
+
+    HOW:
+    1. Builds a canonical document from an emoji page, an empty page, and a padded text page.
+    2. Verifies the emoji length in UTF-16 code units and the full-text page composition.
+    3. Verifies the expected start and end offsets for every normalized page.
+    4. Slices the full text with each offset pair and verifies that it reproduces the page text.
+    """
     document = build_canonical_document(["A😀B", "", " C "], "a" * 64)
 
     assert utf16_length("A😀B") == 4
@@ -36,7 +49,13 @@ def test_canonical_pages_compose_with_utf16_offsets() -> None:
 
 
 def test_empty_document_is_rejected() -> None:
-    """Reject a document only when every normalized page lacks selectable text."""
+    """WHAT: Verifies that a document with no selectable text on any page is rejected.
+
+    HOW:
+    1. Supplies pages containing only empty text, spaces, and line endings.
+    2. Builds the canonical document while capturing the processing error.
+    3. Verifies the error message and the PDF_NO_SELECTABLE_TEXT code.
+    """
     with pytest.raises(DocumentProcessingError, match="no selectable text") as captured:
         build_canonical_document(["", " \r\n "], "a" * 64)
 
@@ -44,7 +63,13 @@ def test_empty_document_is_rejected() -> None:
 
 
 def test_rejects_bytes_above_configured_limit_before_conversion() -> None:
-    """Enforce the byte limit before untrusted input reaches Docling."""
+    """WHAT: Verifies that oversized input is rejected before document conversion.
+
+    HOW:
+    1. Creates a document processor configured with a three-byte limit.
+    2. Attempts to extract a four-byte payload while capturing the processing error.
+    3. Verifies that the processor reports the PDF_TOO_LARGE code.
+    """
     processor = DocumentProcessor(max_pdf_bytes=3)
 
     with pytest.raises(DocumentProcessingError) as captured:

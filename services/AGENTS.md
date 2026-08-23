@@ -1073,7 +1073,7 @@ Maintain:
 
 Keep fixtures tiny.
 
-Comment every test using Docstring presenting what and how it is evaluated
+Every pytest test function must follow the repository-wide test documentation rules using a multi-line Python docstring as its first statement. The docstring must contain an English `WHAT:` description and a `HOW:` section whose numbered steps appear on separate physical lines. Do not use one-line test docstrings.
 
 ---
 

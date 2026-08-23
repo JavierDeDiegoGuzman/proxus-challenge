@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.1 - 2026-08-23
+
+### Changed
+
+- Standardized test documentation across web, backend, and services with explicit WHAT and step-by-step HOW descriptions.
+
 ## 2.1.0 - 2026-08-23
 
 ### Added

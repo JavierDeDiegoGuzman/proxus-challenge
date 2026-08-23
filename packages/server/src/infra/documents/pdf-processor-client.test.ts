@@ -27,6 +27,14 @@ function clientWith(fetchImplementation: typeof fetch) {
   });
 }
 
+/**
+ * WHAT: Verifies that the processor client forwards one PDF and decodes its canonical response.
+ *
+ * HOW:
+ * 1. Creates a deterministic fetch double that records the request and returns a canonical document.
+ * 2. Calls the client with known bytes, filename, and media type.
+ * 3. Verifies the decoded document, endpoint URL, multipart file metadata, and forwarded bytes.
+ */
 test("forwards one PDF and decodes the canonical document", async () => {
   const received: { url: string; file?: File } = { url: "" };
   const client = clientWith((async (input, init) => {
@@ -51,6 +59,14 @@ test("forwards one PDF and decodes the canonical document", async () => {
   assert.equal(await received.file?.text(), "pdf bytes");
 });
 
+/**
+ * WHAT: Verifies that a valid structured rejection from the PDF processor is preserved.
+ *
+ * HOW:
+ * 1. Configures a fetch double to return a contract-compliant HTTP 422 error payload.
+ * 2. Runs extraction through the client and captures the Effect failure channel.
+ * 3. Verifies that the client returns the processor rejection without rewriting it.
+ */
 test("preserves a structured processor rejection", async () => {
   const rejection = {
     code: "PDF_PAGE_LIMIT_EXCEEDED",
@@ -71,6 +87,14 @@ test("preserves a structured processor rejection", async () => {
   assert.deepEqual(error, rejection);
 });
 
+/**
+ * WHAT: Verifies that a malformed processor response becomes a generic unavailable error.
+ *
+ * HOW:
+ * 1. Configures a fetch double to return invalid JSON with HTTP 200.
+ * 2. Runs extraction through the client and captures the Effect failure channel.
+ * 3. Verifies the PDF_PROCESSOR_UNAVAILABLE code and empty public error details.
+ */
 test("maps a malformed processor response to unavailable", async () => {
   const client = clientWith((async () => new Response("not-json", { status: 200 })) as typeof fetch);
 
