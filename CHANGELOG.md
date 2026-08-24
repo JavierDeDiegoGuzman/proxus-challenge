@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.1 - 2026-08-24
+
+### Fixed
+
+- Emphasized structured PDF headings with a consistent bold weight.
+
 ## 3.1.0 - 2026-08-24
 
 ### Added
