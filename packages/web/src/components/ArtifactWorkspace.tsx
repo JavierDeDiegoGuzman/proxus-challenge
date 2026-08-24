@@ -20,6 +20,7 @@ import type {
 } from "../App.tsx";
 import { StreamRequestError } from "../api-client/stream-ndjson.ts";
 import { extractDocumentAction } from "../domain/documents/atoms.ts";
+import { canonicalSelectionFromOffsets } from "../domain/documents/selection.ts";
 import { streamPdfTask } from "../domain/pdf-assistant/stream.ts";
 import { MarkdownContent } from "./MarkdownContent.tsx";
 
@@ -230,7 +231,9 @@ export function ArtifactWorkspace({
 
   /** Synchronizes the toolbar and cancels an unconfirmed highlight when the native selection disappears. */
   const captureSelection = () => {
-    const selection = readDocumentSelection(documentRef.current);
+    const selection = project?.text === undefined
+      ? { type: "empty" } as const
+      : readDocumentSelection(documentRef.current, project.text);
     if (selection.type === "empty") {
       if (preserveSelectionRef.current) {
         // Rendering a highlight replaces the selected text node and emits one empty selection change.
@@ -276,7 +279,7 @@ export function ArtifactWorkspace({
       document.removeEventListener("selectionchange", captureSelection);
       document.removeEventListener("pointerdown", clearSelectionOnOutsidePointer, true);
     };
-  }, [project?.id]);
+  }, [project?.id, project?.text]);
 
   /**
    * Applies a color to a passage and recolors an exact existing range without losing note links.
@@ -309,7 +312,11 @@ export function ArtifactWorkspace({
 
   /** Stores the current text selection with the active highlight color. */
   const highlightCurrentSelection = () => {
-    const selection = readDocumentSelection(documentRef.current);
+    if (project?.text === undefined) {
+      return;
+    }
+
+    const selection = readDocumentSelection(documentRef.current, project.text);
     if (selection.type === "valid") {
       storeSelectedPassage(selection.passage);
       highlightPassage(selection.passage, selectedHighlightColor);
@@ -721,10 +728,11 @@ export function ArtifactWorkspace({
                     ).map((segment) => {
                       const content = documentText.slice(segment.start, segment.end);
                       return segment.color === undefined
-                        ? <span key={`${segment.start}-${segment.end}`}>{content}</span>
+                        ? <span key={`${segment.start}-${segment.end}`} data-start-offset={segment.start}>{content}</span>
                         : (
                             <mark
                               key={`${segment.start}-${segment.end}`}
+                              data-start-offset={segment.start}
                               className={`highlight-${segment.color} ${segment.noteIds.length > 0 ? "has-notes" : ""}`}
                               role={segment.noteIds.length > 0 ? "button" : undefined}
                               tabIndex={segment.noteIds.length > 0 ? 0 : undefined}
@@ -874,9 +882,10 @@ export function NotesPanel({
  * Reads and measures a native selection when it belongs to the PDF text.
  *
  * @param container - Element containing the extracted document text.
+ * @param documentText - Complete canonical document text used as the selection authority.
  * @returns A discriminated result for an empty, undersized, oversized, or valid selection.
  */
-function readDocumentSelection(container: HTMLDivElement | null): DocumentSelection {
+function readDocumentSelection(container: HTMLDivElement | null, documentText: string): DocumentSelection {
   const nativeSelection = window.getSelection();
   if (nativeSelection === null || nativeSelection.rangeCount === 0 || container === null) {
     return { type: "empty" };
@@ -887,13 +896,18 @@ function readDocumentSelection(container: HTMLDivElement | null): DocumentSelect
     return { type: "empty" };
   }
 
-  const rawText = range.toString();
-  const text = rawText.trim();
-  if (text.length === 0) {
+  const startOffset = readCanonicalBoundary(container, range.startContainer, range.startOffset, "start");
+  const endOffset = readCanonicalBoundary(container, range.endContainer, range.endOffset, "end");
+  if (startOffset === undefined || endOffset === undefined) {
     return { type: "empty" };
   }
 
-  const wordCount = text.split(/\s+/u).length;
+  const canonicalSelection = canonicalSelectionFromOffsets(documentText, startOffset, endOffset);
+  if (canonicalSelection === undefined) {
+    return { type: "empty" };
+  }
+
+  const wordCount = canonicalSelection.text.split(/\s+/u).length;
   if (wordCount < MIN_SELECTION_WORDS) {
     return { type: "too-short", wordCount };
   }
@@ -901,15 +915,112 @@ function readDocumentSelection(container: HTMLDivElement | null): DocumentSelect
     return { type: "too-long", wordCount };
   }
 
-  // Measuring from the container start keeps offsets stable across plain spans and highlight marks.
-  const contentBeforeSelection = range.cloneRange();
-  contentBeforeSelection.selectNodeContents(container);
-  contentBeforeSelection.setEnd(range.startContainer, range.startOffset);
-  const start = contentBeforeSelection.toString().length + rawText.indexOf(text);
   return {
     type: "valid",
-    passage: { start, end: start + text.length, text, wordCount }
+    passage: { ...canonicalSelection, wordCount }
   };
+}
+
+type BoundaryEdge = "start" | "end";
+
+interface TextBoundary {
+  readonly node: Text;
+  readonly offset: number;
+}
+
+/**
+ * Converts a DOM range boundary into its canonical document offset.
+ *
+ * @param container - Root of the rendered canonical document.
+ * @param node - Native range boundary node.
+ * @param offset - Native UTF-16 text offset or child-node position.
+ * @param edge - Selection edge used to resolve element boundaries toward selected content.
+ * @returns The matching canonical UTF-16 offset, or `undefined` outside an offset-bearing fragment.
+ */
+function readCanonicalBoundary(
+  container: HTMLDivElement,
+  node: Node,
+  offset: number,
+  edge: BoundaryEdge
+): number | undefined {
+  const boundary = resolveTextBoundary(node, offset, edge);
+  const offsetHost = boundary?.node.parentElement?.closest<HTMLElement>("[data-start-offset]");
+  if (
+    boundary === undefined
+    || offsetHost === undefined
+    || offsetHost === null
+    || !container.contains(offsetHost)
+  ) {
+    return undefined;
+  }
+
+  const fragmentStart = Number(offsetHost.dataset.startOffset);
+  if (!Number.isSafeInteger(fragmentStart)) {
+    return undefined;
+  }
+
+  // Measure only within the annotated fragment, then add its canonical base offset.
+  const fragmentRange = document.createRange();
+  fragmentRange.selectNodeContents(offsetHost);
+  fragmentRange.setEnd(boundary.node, boundary.offset);
+  return fragmentStart + fragmentRange.toString().length;
+}
+
+/**
+ * Resolves text and element range boundaries to a concrete text-node position.
+ *
+ * @param node - Text or element node stored by the native range.
+ * @param offset - Text offset or child position within that node.
+ * @param edge - Direction that determines which adjacent text belongs to the selection.
+ * @returns A text-node boundary suitable for canonical offset measurement.
+ */
+function resolveTextBoundary(node: Node, offset: number, edge: BoundaryEdge): TextBoundary | undefined {
+  if (node instanceof Text) {
+    return { node, offset };
+  }
+  if (!(node instanceof Element)) {
+    return undefined;
+  }
+
+  if (edge === "start") {
+    const nextChild = node.childNodes.item(offset);
+    const textNode = nextChild === null ? findTextDescendant(node, "end") : findTextDescendant(nextChild, "start");
+    return textNode === undefined
+      ? undefined
+      : { node: textNode, offset: nextChild === null ? textNode.data.length : 0 };
+  }
+
+  const previousChild = offset > 0 ? node.childNodes.item(offset - 1) : null;
+  const textNode = previousChild === null ? findTextDescendant(node, "start") : findTextDescendant(previousChild, "end");
+  return textNode === undefined
+    ? undefined
+    : { node: textNode, offset: previousChild === null ? 0 : textNode.data.length };
+}
+
+/**
+ * Finds the first or last text node within a DOM subtree.
+ *
+ * @param root - Subtree whose rendered text is being resolved.
+ * @param edge - Requested leading or trailing text node.
+ * @returns The matching text node, or `undefined` when the subtree has no text.
+ */
+function findTextDescendant(root: Node, edge: BoundaryEdge): Text | undefined {
+  if (root instanceof Text) {
+    return root;
+  }
+
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let textNode = walker.nextNode() as Text | null;
+  if (edge === "start") {
+    return textNode ?? undefined;
+  }
+
+  let lastTextNode = textNode;
+  while (textNode !== null) {
+    lastTextNode = textNode;
+    textNode = walker.nextNode() as Text | null;
+  }
+  return lastTextNode ?? undefined;
 }
 
 /**
