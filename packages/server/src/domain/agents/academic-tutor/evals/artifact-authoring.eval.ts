@@ -249,10 +249,14 @@ const InMemoryArtifactRepository = Layer.effect(
 const makeMaterialRepository = (materials: readonly MaterialFixture[]) => MaterialRepository.of({
   list: () => Effect.succeed(materials.map(toPdfMaterial)),
   upload: () =>
-      Effect.die(
-        "Material upload is not used by this evaluation"
-      ),
-  get: (id) => {
+    Effect.die(
+      "Material upload is not used by this evaluation"
+    ),
+  remove: (id: string) =>
+    Effect.die(
+      `Material deletion is not used by this evaluation: ${id}`
+    ),
+  get: (id: string) => {
     const material = materials.find((candidate) => candidate.id === id);
     return material === undefined
       ? Effect.fail(new MaterialNotFound({ materialId: id }))

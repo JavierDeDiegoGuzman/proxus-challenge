@@ -43,6 +43,8 @@ export interface MaterialRepository {
   readonly list: () => Effect.Effect<readonly PdfMaterial[], MaterialRepositoryError>;
   readonly get: (id: string) => Effect.Effect<PdfMaterial, MaterialNotFound | MaterialRepositoryError>;
   readonly upload: (request: UploadPdfMaterialInput) => Effect.Effect<PdfMaterial, InvalidMaterialInput | MaterialRepositoryError>;
+  
+  readonly remove: (id: string) => Effect.Effect<PdfMaterial, MaterialNotFound | MaterialRepositoryError>;
   readonly renderPages: (
     id: string,
     pages: readonly number[]

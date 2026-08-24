@@ -17,6 +17,12 @@ export class MaterialsApi extends HttpApiGroup.make("materials")
     HttpApiEndpoint.post("upload", "/", {
       payload: UploadPdfMaterialRequest,
       success: PdfMaterial
+    }),
+    HttpApiEndpoint.delete("remove", "/:id", {
+      params: {
+        id: Schema.String
+      },
+      success: PdfMaterial
     })
     
   )

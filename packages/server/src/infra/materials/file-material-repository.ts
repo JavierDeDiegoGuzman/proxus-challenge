@@ -139,6 +139,21 @@ export const FileMaterialRepository = {
         getFile(id).pipe(
           Effect.map((file) => file.material)
         );
+      const remove = (
+        id: string
+      ): Effect.Effect<
+        PdfMaterial,
+        MaterialNotFound | MaterialRepositoryError
+      > =>
+        Effect.gen(function* () {
+          const file = yield* getFile(id);
+
+          yield* fs
+            .remove(file.path)
+            .pipe(Effect.mapError(mapError));
+
+          return file.material;
+        });
 
       const upload = (
         input: UploadPdfMaterialInput
@@ -289,6 +304,7 @@ export const FileMaterialRepository = {
         list,
         get,
         upload,
+        remove,
         renderPages
       };
     }),
