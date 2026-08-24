@@ -25,6 +25,16 @@ Before modifying a listed subsystem, read and follow its referenced instruction 
 - Add a service boundary when it provides concrete composition or test value; keep its contract and sole implementation together when another layer would add no clarity.
 - Do not add retries, queues, caches, persistence, background jobs, or circuit breakers without an approved requirement. Canonical-document persistence is approved only for the PDF assistant scope defined in `src/instructions/pdf-assistant.md`.
 
+## Persistence
+
+- Treat `packages/server/.data` as the backend's local file-backed development database. Never commit its runtime contents.
+- Define small, provider-neutral repository contracts in the domain around current application use cases.
+- Keep file-backed repository implementations in infrastructure and compose them through Effect Layers.
+- Application and domain code must depend on repository contracts, not on paths, JSON serialization, filesystem services, or storage-specific errors.
+- Validate serialized data against the canonical application schema when reading it and map persistence failures to explicit typed errors.
+- Keep each repository limited to operations required by current behavior. Do not introduce a generic CRUD repository, ORM abstraction, query language, or speculative transaction API.
+- Preserve the ability to replace a file-backed adapter with PostgreSQL without changing HTTP contracts, domain behavior, or application orchestration. Storage layouts and database-specific concerns remain inside the infrastructure adapter.
+
 ## HTTP contracts
 
 - Define every browser-facing API contract and schema in `packages/shared`.

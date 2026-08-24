@@ -33,15 +33,12 @@ Define both contracts with Effect Schema in `packages/shared`. The browser must 
 Persist the canonical document returned by `pdf-processor`; do not persist the uploaded PDF bytes for this feature.
 
 - Use `contentHash` as the stable document reference shared with the browser.
-- Store local development data under `packages/server/.data/documents`; never commit runtime documents.
-- Keep a provider-neutral `CanonicalDocumentRepository` contract in the document domain and its file-backed implementation in infrastructure.
+- Store canonical documents under `packages/server/.data/documents` in the local file-backed database.
+- Implement `CanonicalDocumentRepository` according to the general persistence rules in `packages/server/AGENTS.md`.
 - Keep the repository contract minimal: save one canonical document and retrieve one by its reference.
-- Depend on the repository contract from application and agent orchestration code. Do not expose file paths, JSON serialization, or filesystem errors outside the infrastructure adapter.
 - Validate persisted data against the shared `CanonicalDocument` schema when reading it.
 - Represent missing documents and storage failures with explicit typed errors.
 - Do not add listing, deletion, versioning, search, caching, or transaction methods without a current requirement.
-
-The repository boundary must allow the file adapter to be replaced by PostgreSQL later through Layer composition without changing HTTP contracts, skill inputs, prompt templates, or application behavior. Do not add a generic persistence framework or design for multiple database implementations before that migration exists.
 
 ## Selection contract and validation
 
