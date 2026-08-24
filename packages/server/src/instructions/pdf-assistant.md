@@ -64,7 +64,7 @@ expand
 - Load the authoritative canonical document in the backend and derive the selection with `document.text.slice(startOffset, endOffset)`.
 - Treat the offsets as UTF-16 code-unit offsets and validate their order and document bounds.
 - Derive intersecting page numbers from the canonical page ranges instead of trusting client-supplied page numbers.
-- Require every selection to contain between 15 and 100 words at both the browser and HTTP trust boundaries.
+- Require every selection to contain between 15 and 250 words at both the browser and HTTP trust boundaries.
 - Keep word counting deterministic and consistent between selection validation and summary-limit calculation.
 - Preserve canonical text, page metadata, separators, and offsets exactly; never renormalize context for the agent.
 
@@ -210,7 +210,7 @@ Validate at minimum:
 - persisted JSON is schema-validated and storage failures remain typed;
 - selection offsets derive the authoritative selected text and intersecting pages;
 - single-page and multi-page selections use the required context windows;
-- both HTTP and application boundaries reject selections outside 15 to 100 words;
+- both HTTP and application boundaries reject selections outside 15 to 250 words;
 - task dispatch invokes exactly one matching skill;
 - the summary word limit is calculated before prompt rendering;
 - every skill renders its own template;

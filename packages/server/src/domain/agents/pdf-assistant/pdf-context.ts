@@ -5,7 +5,7 @@ import type {
 import { Data, Effect } from "effect";
 
 export const MIN_PDF_SELECTION_WORDS = 15;
-export const MAX_PDF_SELECTION_WORDS = 100;
+export const MAX_PDF_SELECTION_WORDS = 250;
 
 export class InvalidPdfSelection extends Data.TaggedError("InvalidPdfSelection")<{
   readonly reason: string;

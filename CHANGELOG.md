@@ -6,6 +6,10 @@
 
 - Added safe Markdown rendering for PDF chat, generated notes, and editable manual-note previews.
 
+### Changed
+
+- Increased the maximum PDF note selection from 100 to 250 words.
+
 ## 2.4.1 - 2026-08-24
 
 ### Changed

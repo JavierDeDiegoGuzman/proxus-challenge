@@ -59,7 +59,7 @@ test("decodes fragmented NDJSON response records", async () => {
 test("preserves a safe structured error from a rejected stream request", async () => {
   const fetchImplementation = (async () => new Response(JSON.stringify({
     code: "PDF_INVALID_SELECTION",
-    message: "The selection must contain between 15 and 100 words.",
+    message: "The selection must contain between 15 and 250 words.",
     details: { wordCount: 14 }
   }), {
     status: 422,
@@ -74,6 +74,6 @@ test("preserves a safe structured error from a rejected stream request", async (
       fetchImplementation
     }).next(),
     (error: unknown) => error instanceof StreamRequestError
-      && error.message === "The selection must contain between 15 and 100 words."
+      && error.message === "The selection must contain between 15 and 250 words."
   );
 });

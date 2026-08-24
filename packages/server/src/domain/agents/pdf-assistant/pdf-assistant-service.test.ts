@@ -18,9 +18,13 @@ function pageText(pageNumber: number): string {
   return Array.from({ length: 20 }, (_, index) => `page-${pageNumber}-word-${index + 1}`).join(" ");
 }
 
-/** Builds a canonical document fixture while deriving every UTF-16 offset from the joined text. */
-function canonicalDocument(): CanonicalDocument {
-  const texts = [1, 2, 3, 4].map(pageText);
+/**
+ * Builds a canonical document fixture while deriving every UTF-16 offset from the joined text.
+ *
+ * @param pageCount - Number of deterministic twenty-word pages to include.
+ */
+function canonicalDocument(pageCount = 4): CanonicalDocument {
+  const texts = Array.from({ length: pageCount }, (_, index) => pageText(index + 1));
   const separator = "\n\n";
   let offset = 0;
   const pages = texts.map((text, index) => {
@@ -286,6 +290,33 @@ test("rejects a task selection below the word minimum", async () => {
 
   assert.equal(error._tag, "InvalidPdfSelection");
   assert.equal(error.wordCount, 14);
+  assert.equal(requests.length, 0);
+});
+
+/**
+ * WHAT: Verifies that the application boundary rejects a PDF selection above the 250-word
+ * maximum before any task skill or model execution begins.
+ *
+ * HOW:
+ * 1. Builds a thirteen-page canonical document containing exactly 260 deterministic words.
+ * 2. Selects the entire canonical text and requests an expand task.
+ * 3. Flips the preparation Effect and inspects the typed InvalidPdfSelection failure.
+ * 4. Verifies the measured 260-word count, the updated limit message, and zero agent requests.
+ */
+test("rejects a task selection above the word maximum", async () => {
+  const document = canonicalDocument(13);
+  const { requests, service } = serviceWith(document);
+
+  const error = await Effect.runPromise(Effect.flip(service.streamTask({
+    contentHash: document.contentHash,
+    startOffset: 0,
+    endOffset: document.text.length,
+    task: "expand"
+  })));
+
+  assert.equal(error._tag, "InvalidPdfSelection");
+  assert.equal(error.wordCount, 260);
+  assert.equal(error.reason, "The selection must contain between 15 and 250 words.");
   assert.equal(requests.length, 0);
 });
 

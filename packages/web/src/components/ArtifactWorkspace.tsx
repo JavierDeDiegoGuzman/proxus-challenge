@@ -88,7 +88,7 @@ const HIGHLIGHT_COLORS: ReadonlyArray<{ readonly name: HighlightColor; readonly 
 
 const MAX_PDF_PAGES = 20;
 const MIN_SELECTION_WORDS = 15;
-const MAX_SELECTION_WORDS = 100;
+const MAX_SELECTION_WORDS = 250;
 const TASK_BY_ACTION: Record<Exclude<NoteAction, "Manual note">, PdfTask> = {
   Summarize: "summarize",
   Expand: "expand",
