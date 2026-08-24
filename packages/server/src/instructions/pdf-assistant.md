@@ -17,6 +17,8 @@ web
 
 - The scoped multipart upload is discarded after extraction.
 - The canonical document is stored under `.data/documents`; the uploaded PDF bytes are not retained.
+- A generated knowledge graph may be added to chat context only when the browser request explicitly
+  declares that the Graph workspace is active.
 - The base tutor remains independent from PDF context and tools.
 - PDF tasks, PDF chat, canonical-document persistence, and scoped web search are implemented runtime capabilities.
 
@@ -161,7 +163,19 @@ Prefer the PDF when it contains enough information. Use web search when the PDF 
 
 ## `chat` skill
 
-The chat endpoint receives a document reference, provider-neutral conversation history, and the user's new question. Load the canonical document in the backend rather than requiring the browser to resend it.
+The chat endpoint receives a document reference, provider-neutral conversation history, the active
+workspace mode, and the user's new question. Load the canonical document in the backend rather than
+requiring the browser to resend it.
+
+The request includes `contextMode`, whose only values are `text` and `graph`.
+
+- In `text` mode, do not load or render the knowledge graph into the prompt.
+- In `graph` mode, load the ready graph when available and render its complete compact node/edge
+  representation as secondary context.
+- If the graph is pending, failed, or missing, continue with PDF-only context rather than delaying or
+  failing chat.
+- Treat graph content as an AI-generated navigation aid. The canonical PDF remains authoritative,
+  every substantive claim still needs a PDF citation, and the graph is never cited as a source.
 
 The `chat` skill may:
 
@@ -210,7 +224,7 @@ Web search is the only approved tool and is available only to the `expand` and `
 - Prefer the supported OpenRouter server-side web-search capability instead of building a crawler or separate search integration.
 - Configure the server-side web-search tool to use Perplexity while keeping the selected LLM independent.
 - Do not expose provider tool-call types through domain or shared contracts.
-- Do not add web fetch, PDF tools, application tools, knowledge graphs, or tool approval flows without a separately approved requirement.
+- Do not add web fetch, PDF tools, application tools, or tool approval flows without a separately approved requirement. The approved PDF knowledge graph is prompt context in Graph mode, not an agent tool.
 
 Recoverable web-search failures are handled by the skill prompts so the model can disclose that it wanted to search but could not, without exposing technical details. A complete model or provider failure must instead produce the stable generic assistant-unavailable error event; never claim that web search was attempted when the runtime cannot establish that fact.
 
@@ -251,6 +265,9 @@ Validate at minimum:
 - successful web search requires disclosure and a bibliography, while recoverable search failure requires non-technical fallback copy;
 - complete model failures become stable generic public error events without provider details;
 - no RAG or unapproved tools are introduced.
+- text-mode chat never receives graph context;
+- graph-mode chat receives a ready compact graph without treating it as a citation source;
+- unavailable graph state falls back to PDF-only chat.
 
 Use deterministic repository, agent, and tool test doubles. Follow the root test-documentation rules and run the focused agent tests together with:
 

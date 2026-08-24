@@ -16,6 +16,7 @@ Before modifying a listed subsystem, read and follow its referenced instruction 
 
 - **AI agents / OpenRouter:** read `src/instructions/openrouter-agent.md` before changing agent runtime code, LLM/model integration, OpenRouter configuration, agent streaming, agent execution, or dependencies used by the agent stack. This includes changes under `src/domain/agents`, `src/infra/agents`, and any application/transport code that directly composes the agent runtime.
 - **PDF assistant tasks and chat:** read `src/instructions/pdf-assistant.md` before changing `/api/tasks`, `/api/chat`, canonical-document persistence, PDF selection or context contracts, task or chat skills, prompt templates, web-search behavior, or retrieval-related code.
+- **PDF knowledge graphs:** read `src/instructions/pdf-knowledge-graph.md` before changing graph-source persistence, graph jobs, graph endpoints, graph schemas, or Docling Graph orchestration.
 
 ## Implementation policy
 
@@ -23,7 +24,7 @@ Before modifying a listed subsystem, read and follow its referenced instruction 
 - Reuse existing Effect services, layers, HTTP API contracts, and platform capabilities before adding code or dependencies.
 - Do not introduce repositories, use-case classes, factories, or interfaces solely to wrap one straight HTTP call.
 - Add a service boundary when it provides concrete composition or test value; keep its contract and sole implementation together when another layer would add no clarity.
-- Do not add retries, queues, caches, persistence, background jobs, or circuit breakers without an approved requirement. Canonical-document persistence is approved only for the PDF assistant scope defined in `src/instructions/pdf-assistant.md`.
+- Do not add retries, queues, caches, persistence, background jobs, or circuit breakers without an approved requirement. Canonical-document persistence and the process-local PDF graph job are the only approved additions defined in the feature instructions.
 
 ## Persistence
 
@@ -45,7 +46,7 @@ Before modifying a listed subsystem, read and follow its referenced instruction 
 
 ## PDF extraction flow
 
-The only supported application flow is:
+The supported extraction flow is:
 
 ```text
 web
@@ -61,7 +62,9 @@ web
 - Effect may persist the bounded multipart upload in a scoped temporary file. Read it through `FileSystem` and do not create a permanent copy of the uploaded PDF bytes.
 - Forward the original bytes, filename, and media type with native `fetch`, `FormData`, and `Blob`.
 - Return the validated canonical document without renormalizing text, rebuilding pages or blocks, adding page labels, recalculating offsets, or discarding table-cell structure.
-- Save the validated canonical response through `CanonicalDocumentRepository` before returning it. Persist only the canonical document; never persist the uploaded PDF bytes for the assistant flow.
+- Save the validated canonical response through `CanonicalDocumentRepository` before returning it. Persist the canonical document and approved Docling analysis artifact, but never persist the uploaded PDF bytes.
+- Persist the processor's serialized Docling analysis separately for deferred graph generation and never expose it through the browser-facing response.
+- After both document artifacts are stored, enqueue graph generation in the approved process-local runner without delaying the extraction response.
 - Preserve canonical text, page ranges, structured blocks, table cells, and every processor-owned UTF-16 offset exactly across validation, persistence, and the browser response.
 - Derive authoritative page or selection text with UTF-16 slices of `document.text`; do not recreate removed per-page or per-block text copies in TypeScript.
 - Keep structured blocks presentation-neutral and do not interpret or translate Docling item types in the backend. The processor owns the application-facing block mapping, while the web application owns rendering.

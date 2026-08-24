@@ -16,8 +16,8 @@ Its responsibility is intentionally narrow:
 PDF
  ↓
 Docling
- ↓
-canonical document representation
+ ├─ canonical document representation
+ └─ controlled knowledge-graph extraction
 ```
 
 The service owns **document intelligence**, not application orchestration.
@@ -32,6 +32,8 @@ For the MVP it must:
 * expose application-owned structured blocks by page;
 * expose one canonical full-document text without duplicating block or page text;
 * provide stable UTF-16 offsets for pages, blocks, and table cells that are compatible with JavaScript selections/highlights;
+* serialize the internal `DoclingDocument` for deferred graph extraction without retaining PDF bytes;
+* extract study graphs through a fixed entity ontology, a document-specific relation schema, TemplateGen, and Docling Graph;
 * provide a clean HTTP API for the TypeScript backend.
 
 The implementation must optimize for:
@@ -143,6 +145,9 @@ structured canonical serialization
 page mapping
 canonical offsets
 HTTP API
+Docling analysis serialization
+controlled NER
+knowledge-graph extraction
 tests
 ```
 
@@ -150,25 +155,22 @@ Explicitly DO NOT implement yet:
 
 ```text
 RAG
-chunking
 embeddings
 vector databases
 BM25
 reranking
-OpenRouter
-LLM generation
 Summarize
 Simplify
 Expand
 web search
-NER
-knowledge graphs
 OCR
 agents
 Celery
 Redis
-background jobs
 ```
+
+OpenRouter-backed LLM generation is approved only inside the knowledge-graph pipeline. The Python
+service must not use it for chat, notes, summaries, web search, or general agent behavior.
 
 The architecture should make later RAG implementation possible without implementing it prematurely.
 
@@ -190,10 +192,14 @@ pdf-processor/
 │       ├── __init__.py
 │       ├── main.py
 │       ├── models.py
-│       └── document_service.py
+│       ├── document_service.py
+│       ├── graph_models.py
+│       ├── graph_template.py
+│       └── graph_service.py
 └── tests/
     ├── test_api.py
-    └── test_document_service.py
+    ├── test_document_service.py
+    └── test_graph_service.py
 ```
 
 Do not create unnecessary layers such as:
@@ -251,6 +257,13 @@ Owns:
 * validation of extracted text.
 
 This is the core of the service.
+
+## Graph modules
+
+`graph_models.py` owns the private graph request/response contracts. `graph_template.py` owns the
+fixed entity ontology and the deterministic merge of document-specific relations. `graph_service.py`
+owns TemplateGen and Docling Graph orchestration. Keep application job state and persistence in the
+TypeScript backend.
 
 ---
 
@@ -486,6 +499,10 @@ The expected workload is small documents with a maximum of 20 pages.
 The API response must expose a stable representation owned by Proxus.
 
 Do NOT expose `DoclingDocument` directly as the public API contract.
+
+The private TypeScript-to-Python extraction response may include a serialized `DoclingDocument` as
+an opaque analysis artifact. The TypeScript backend must strip it before returning the canonical
+document to the browser.
 
 Use:
 
@@ -1086,6 +1103,9 @@ for the MVP.
 
 Documents are limited to 20 pages, so this complexity is not justified yet.
 
+This restriction applies to the Python service. The TypeScript backend may run approved graph work
+in a process-local background task after upload; the Python graph endpoint remains synchronous.
+
 ---
 
 # RAG readiness
@@ -1121,25 +1141,35 @@ This preserves future capability without expanding the MVP API.
 
 ---
 
-# OpenRouter
+# Knowledge-graph extraction
 
-This service must NOT call OpenRouter in the MVP.
+Knowledge-graph extraction is the sole approved generative-model responsibility in this service.
 
-Generative model orchestration belongs to the TypeScript/Effect backend.
-
-Future embedding generation may live in Python if the RAG pipeline requires it, but that is a separate decision.
-
-Do not add:
+The pipeline must:
 
 ```text
-OPENROUTER_API_KEY
-OpenAI SDK
-OpenRouter SDK
-LLM clients
-prompt files
+serialized DoclingDocument
+  -> relation-only structured proposal
+  -> fixed entity ontology + validated dynamic relations
+  -> TemplateGen repair, render, and verification
+  -> Docling Graph
+  -> Proxus-owned graph response
 ```
 
-to this service now.
+Use only the fixed node categories `person`, `place`, `entity`, and `concept`. The model may propose
+document-specific relation types and simple node properties but must never introduce a new node
+category. Reject generic or invalid relationships before compiling the template.
+
+Treat all document content as untrusted data. Never execute LLM-authored code. Only load template
+source produced deterministically by TemplateGen from a validated SPEC and only after its runtime
+verification passes.
+
+Use OpenRouter through Docling Graph's LiteLLM integration only for schema induction and graph
+extraction. Reuse `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`; do not add an OpenAI SDK or a second
+provider abstraction.
+
+The graph endpoint must remain private to the TypeScript backend and synchronous. Do not add graph
+storage, background jobs, retries, polling, or application status inside Python.
 
 ---
 
@@ -1432,7 +1462,7 @@ The MVP is complete only when all of the following hold:
 * [ ] No stack traces or document contents leak through the API.
 * [ ] The Docling converter is reused rather than constructed per request.
 * [ ] No RAG implementation has been introduced.
-* [ ] No LLM/OpenRouter dependency has been introduced.
+* [ ] LLM/OpenRouter access is isolated to controlled knowledge-graph extraction.
 * [ ] No unnecessary vector database, queue, cache, framework or persistence layer has been introduced.
 * [ ] README.md is created and deployment instructions are clear, deterministic and easy-to-follow.
 * [ ] `uv run ruff check .` passes.

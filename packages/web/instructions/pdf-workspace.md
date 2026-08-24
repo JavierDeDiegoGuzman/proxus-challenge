@@ -43,6 +43,10 @@ The layout must be fully responsive.
 
 The workspace has a shared header spanning Chat, PDF, and Notes. It displays `Reading`, the active PDF filename, and the actual page count extracted from the uploaded PDF. All three panels begin below this header.
 
+After upload, the header also displays a two-option `Texto | Grafo` view control. Text is the
+default. The backend starts graph generation in the background immediately after extraction, so
+opening Graph only reads current status and never starts an implicit duplicate job.
+
 After a PDF finishes uploading, close the project sidebar and open both Chat and Notes.
 
 ## PDF Panel
@@ -165,6 +169,8 @@ The Chat panel is displayed to the left of the PDF.
 * Backend restrictions are handled by the backend.
 * Use a minimal visual style similar to ChatGPT.
 * Send `contentHash`, completed provider-neutral conversation history, and the new question to `POST /api/chat`.
+* Send `contextMode: "text"` while the PDF reader is active and `contextMode: "graph"` while the graph is active.
+* Only Graph mode may cause the backend to add the ready graph to the LLM prompt.
 * Replace the assistant placeholder with every cumulative NDJSON output snapshot and show stable failure copy for HTTP or stream errors.
 * Render user and assistant messages as safe Markdown, including incomplete assistant Markdown during streaming.
 * Allow one in-flight chat turn at a time and cancel it when Chat closes or the active project changes.
@@ -173,6 +179,24 @@ The Chat panel is displayed to the left of the PDF.
 * Pressing `Enter` sends the current message. Pressing `Shift+Enter` inserts a line break.
 
 The Chat and Notes headers do not display a divider below their titles.
+
+## Graph Panel
+
+The Graph view replaces the PDF reader and Notes area while keeping Chat visible.
+
+* Use a desktop ratio of `1 : 2` for `Chat | Graph`.
+* Keep Chat mounted and open; do not render its collapse control in Graph mode.
+* Never render Notes, its reopen control, selection actions, or note creation in Graph mode.
+* Preserve the previous Text-mode Chat and Notes visibility and restore it when returning to Text.
+* Show pending and running states while background generation continues.
+* Show the ready directed graph with labeled edges, type filters, zoom controls, a legend, and a
+  read-only node inspector.
+* Show a stable failed state with an explicit retry button. Retrying is the only browser action that
+  may enqueue graph generation.
+* The inspector is not a note: it cannot be edited, linked to highlights, or persisted separately.
+* Give every fixed node type a distinct muted color and shape so meaning never depends on color alone.
+
+On narrow screens, stack Chat and Graph vertically instead of preserving the desktop ratio.
 
 ## Collapsible Panels
 
