@@ -23,6 +23,7 @@ function clientWith(fetchImplementation: typeof fetch) {
   return makePdfProcessorClient({
     baseUrl: "http://processor.test/",
     timeoutMs: 1_000,
+    graphTimeoutMs: 2_000,
     fetch: fetchImplementation
   });
 }
@@ -123,4 +124,79 @@ test("maps a malformed processor response to unavailable", async () => {
 
   assert.equal(error.code, "PDF_PROCESSOR_UNAVAILABLE");
   assert.deepEqual(error.details, {});
+});
+
+/**
+ * WHAT: Verifies deferred graph extraction sends stored Docling analysis as JSON to the private
+ * graph endpoint and validates the neutral graph response before returning it to the runner.
+ *
+ * HOW:
+ * 1. Creates a fetch double that captures the URL, method, headers, and JSON body.
+ * 2. Returns a schema-valid empty knowledge graph for the requested PDF content hash.
+ * 3. Calls extractGraph with an opaque serialized DoclingDocument.
+ * 4. Verifies the private endpoint, request envelope, and decoded graph result.
+ */
+test("sends stored analysis and decodes a knowledge graph", async () => {
+  const received: { url?: string; init?: RequestInit | undefined } = {};
+  const contentHash = "c".repeat(64);
+  const client = clientWith((async (input, init) => {
+    received.url = String(input);
+    received.init = init;
+    return new Response(JSON.stringify({
+      schemaVersion: 1,
+      generationVersion: 1,
+      contentHash,
+      relations: [],
+      nodes: [],
+      edges: []
+    }), {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
+  }) as typeof fetch);
+
+  const graph = await Effect.runPromise(client.extractGraph({
+    contentHash,
+    analysisDocument: '{"schema_name":"DoclingDocument"}'
+  }));
+
+  assert.equal(received.url, "http://processor.test/v1/graphs/extract");
+  assert.equal(received.init?.method, "POST");
+  assert.equal((received.init?.headers as Record<string, string>)["content-type"], "application/json");
+  assert.deepEqual(JSON.parse(String(received.init?.body)), {
+    contentHash,
+    analysisDocument: '{"schema_name":"DoclingDocument"}'
+  });
+  assert.equal(graph.contentHash, contentHash);
+});
+
+/**
+ * WHAT: Verifies a graph response for a different source document is rejected even when its JSON
+ * shape is otherwise valid, preventing cross-document graph persistence.
+ *
+ * HOW:
+ * 1. Configures the private processor double to return a valid empty graph for hash D.
+ * 2. Requests graph extraction for hash E using stored analysis.
+ * 3. Flips the Effect failure channel to inspect the adapter error.
+ * 4. Verifies the mismatch becomes PdfKnowledgeGraphProcessorError.
+ */
+test("rejects a graph for a different content hash", async () => {
+  const client = clientWith((async () => new Response(JSON.stringify({
+    schemaVersion: 1,
+    generationVersion: 1,
+    contentHash: "d".repeat(64),
+    relations: [],
+    nodes: [],
+    edges: []
+  }), {
+    status: 200,
+    headers: { "content-type": "application/json" }
+  })) as typeof fetch);
+
+  const error = await Effect.runPromise(Effect.flip(client.extractGraph({
+    contentHash: "e".repeat(64),
+    analysisDocument: "{}"
+  })));
+
+  assert.equal(error._tag, "PdfKnowledgeGraphProcessorError");
 });

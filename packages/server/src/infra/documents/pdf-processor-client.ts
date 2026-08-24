@@ -2,9 +2,11 @@ import {
   CanonicalDocument,
   type CanonicalDocument as CanonicalDocumentType,
   type DocumentExtractionError,
+  KnowledgeGraph,
+  type KnowledgeGraph as KnowledgeGraphType,
   ProcessorDocumentExtractionError
 } from "@proxus/shared";
-import { Context, Effect, Layer, Schema } from "effect";
+import { Context, Data, Effect, Layer, Schema } from "effect";
 
 export interface PdfProcessorUpload {
   readonly bytes: Uint8Array;
@@ -16,12 +18,26 @@ export interface PdfProcessorClient {
   readonly extract: (
     upload: PdfProcessorUpload
   ) => Effect.Effect<PdfProcessorExtraction, DocumentExtractionError>;
+  readonly extractGraph: (
+    request: PdfProcessorGraphRequest
+  ) => Effect.Effect<KnowledgeGraphType, PdfKnowledgeGraphProcessorError>;
 }
 
 export interface PdfProcessorExtraction {
   readonly document: CanonicalDocumentType;
   readonly analysisDocument: string;
 }
+
+export interface PdfProcessorGraphRequest {
+  readonly contentHash: string;
+  readonly analysisDocument: string;
+}
+
+export class PdfKnowledgeGraphProcessorError extends Data.TaggedError(
+  "PdfKnowledgeGraphProcessorError"
+)<{
+  readonly reason: unknown;
+}> {}
 
 export const PdfProcessorClient = Context.Service<PdfProcessorClient>(
   "@proxus/server/documents/PdfProcessorClient"
@@ -30,6 +46,7 @@ export const PdfProcessorClient = Context.Service<PdfProcessorClient>(
 interface PdfProcessorClientOptions {
   readonly baseUrl: string;
   readonly timeoutMs: number;
+  readonly graphTimeoutMs: number;
   readonly fetch: typeof globalThis.fetch;
 }
 
@@ -53,17 +70,22 @@ const expectedStatusByCode = {
   PDF_EXTRACTION_FAILED: 500
 } as const;
 
-/** Parses one processor response body without exposing malformed upstream content. */
-function readResponseJson(response: Response): Effect.Effect<unknown, DocumentExtractionError> {
+/** Parses one processor response body and maps malformed JSON to the supplied boundary error. */
+function readResponseJson<ErrorType>(
+  response: Response,
+  error: ErrorType
+): Effect.Effect<unknown, ErrorType> {
   return Effect.tryPromise({
     try: () => response.json() as Promise<unknown>,
-    catch: () => processorUnavailable
+    catch: () => error
   });
 }
 
 /** Creates the synchronous HTTP adapter used to send bounded PDF uploads to the processor. */
 export function makePdfProcessorClient(options: PdfProcessorClientOptions): PdfProcessorClient {
-  const endpoint = `${options.baseUrl.replace(/\/+$/u, "")}/v1/documents/extract`;
+  const baseUrl = options.baseUrl.replace(/\/+$/u, "");
+  const documentEndpoint = `${baseUrl}/v1/documents/extract`;
+  const graphEndpoint = `${baseUrl}/v1/graphs/extract`;
 
   return {
     extract: (upload) => Effect.gen(function* () {
@@ -75,14 +97,14 @@ export function makePdfProcessorClient(options: PdfProcessorClientOptions): PdfP
       );
 
       const response = yield* Effect.tryPromise({
-        try: (signal) => options.fetch(endpoint, {
+        try: (signal) => options.fetch(documentEndpoint, {
           method: "POST",
           body: form,
           signal: AbortSignal.any([signal, AbortSignal.timeout(options.timeoutMs)])
         }),
         catch: () => processorUnavailable
       });
-      const body = yield* readResponseJson(response);
+      const body = yield* readResponseJson(response, processorUnavailable);
 
       if (response.ok) {
         return yield* Schema.decodeUnknownEffect(ProcessorExtraction)(body).pipe(
@@ -98,6 +120,34 @@ export function makePdfProcessorClient(options: PdfProcessorClientOptions): PdfP
       }
 
       return yield* Effect.fail(error);
+    }),
+    extractGraph: (request) => Effect.gen(function* () {
+      const graphError = new PdfKnowledgeGraphProcessorError({
+        reason: "The graph processor did not return a valid graph."
+      });
+      const response = yield* Effect.tryPromise({
+        try: (signal) => options.fetch(graphEndpoint, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(request),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(options.graphTimeoutMs)])
+        }),
+        catch: (reason) => new PdfKnowledgeGraphProcessorError({ reason })
+      });
+      if (!response.ok) {
+        return yield* new PdfKnowledgeGraphProcessorError({
+          reason: `Unexpected graph processor status ${response.status}`
+        });
+      }
+
+      const body = yield* readResponseJson(response, graphError);
+      const graph = yield* Schema.decodeUnknownEffect(KnowledgeGraph)(body).pipe(
+        Effect.mapError(() => graphError)
+      );
+      if (graph.contentHash !== request.contentHash) {
+        return yield* graphError;
+      }
+      return graph;
     })
   };
 }
@@ -107,6 +157,7 @@ export const PdfProcessorClientLive = Layer.succeed(
   makePdfProcessorClient({
     baseUrl: process.env.PDF_PROCESSOR_URL ?? "http://127.0.0.1:8000",
     timeoutMs: Number(process.env.PDF_PROCESSOR_TIMEOUT_MS ?? "120000"),
+    graphTimeoutMs: Number(process.env.PDF_GRAPH_PROCESSOR_TIMEOUT_MS ?? "600000"),
     fetch: globalThis.fetch
   })
 );

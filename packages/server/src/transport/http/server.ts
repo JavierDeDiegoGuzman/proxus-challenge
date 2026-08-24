@@ -11,6 +11,8 @@ import { OpenRouterAgentServiceLive } from "../../infra/agents/openrouter-agent-
 import { PdfProcessorClientLive } from "../../infra/documents/pdf-processor-client.ts";
 import { FileCanonicalDocumentRepository } from "../../infra/documents/file-canonical-document-repository.ts";
 import { FileDocumentAnalysisRepository } from "../../infra/documents/file-document-analysis-repository.ts";
+import { FileKnowledgeGraphRepository } from "../../infra/documents/file-knowledge-graph-repository.ts";
+import { KnowledgeGraphJobRunnerLive } from "../../infra/documents/knowledge-graph-job-runner.ts";
 import { FileMaterialRepository } from "../../infra/materials/file-material-repository.ts";
 import { PopplerPdfService } from "../../infra/materials/poppler-pdf-service.ts";
 import { HttpHandlersLive } from "./handlers.ts";
@@ -55,15 +57,20 @@ const DomainLive = Layer.mergeAll(TutorChatServiceLive, PdfAssistantServiceLive)
   Layer.provide(OpenRouterAgentServiceLive)
 );
 
+const DocumentInfraLive = Layer.mergeAll(
+  FileCanonicalDocumentRepository.layer(".data/documents"),
+  FileDocumentAnalysisRepository.layer(".data/document-analysis"),
+  FileKnowledgeGraphRepository.layer(".data/knowledge-graphs"),
+  PdfProcessorClientLive
+);
+
 const InfraLive = Layer.mergeAll(
   FileMaterialRepository.layer(".data/materials/pdfs").pipe(
     Layer.provide(PopplerPdfService.layer)
   ),
   FileArtifactRepository.layer(".data/artifacts"),
-  FileCanonicalDocumentRepository.layer(".data/documents"),
-  FileDocumentAnalysisRepository.layer(".data/document-analysis"),
-  PdfProcessorClientLive
-);
+  KnowledgeGraphJobRunnerLive.layer
+).pipe(Layer.provideMerge(DocumentInfraLive));
 
 export const HttpServerLive = HttpRouter.serve(Routes).pipe(
   Layer.provide(DomainLive),
