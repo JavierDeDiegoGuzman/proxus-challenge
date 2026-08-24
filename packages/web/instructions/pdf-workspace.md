@@ -23,7 +23,7 @@ Before a PDF has been uploaded to the active project:
 * PDFs may contain no more than 20 pages.
 * If a PDF exceeds 20 pages, reject it and display the limit in a floating error dialog.
 
-The backend response is the canonical document. Preserve its text, page metadata, and UTF-16 offsets exactly; do not renormalize the text or insert artificial page labels.
+The backend response is the canonical document. Preserve its text, page metadata, structured blocks, table cells, and UTF-16 offsets exactly; do not renormalize content, recreate removed text copies, or insert artificial page labels.
 
 Store the returned `contentHash` with the in-memory project. Assistant requests send this reference and selection offsets or chat history; they must not resend the canonical document.
 
@@ -52,7 +52,7 @@ The PDF content occupies the central panel.
 * Display the canonical pages returned by the backend as vertically separated white page surfaces, like a conventional PDF viewer.
 * Center `Page N` numbering at the bottom of every page surface.
 * Keep page numbering outside the selectable canonical text so it never changes document offsets.
-* Preserve the canonical separator between page texts so selections and highlights continue to use document-level UTF-16 offsets.
+* Preserve the canonical separator between page ranges so selections and highlights continue to use document-level UTF-16 offsets.
 * The text is read-only.
 * The text must remain selectable, similarly to an e-reader such as Kindle.
 * A valid selection contains between 15 and 250 words, inclusive.
@@ -65,6 +65,45 @@ The PDF content occupies the central panel.
 * Use the primary soft background `#E8F2F1` and rounded corners so the controls remain distinct while the PDF scrolls underneath.
 * Keep the current centered position as the default and allow the user to drag the group anywhere within the PDF panel without affecting its buttons.
 * Support mouse, touch, and keyboard repositioning. Arrow keys move the focused group, while `Home` restores its default position.
+
+### Structured document rendering
+
+Treat `document.text` as the only authoritative content. Pages, blocks, and table cells contain global UTF-16 ranges and structural metadata, not independent text copies. Recover every rendered leaf with:
+
+```ts
+document.text.slice(startOffset, endOffset)
+```
+
+Render the approved block types semantically:
+
+```text
+heading   -> h1 through h6 according to its bounded level
+paragraph -> p
+listItem  -> ul/ol and li with native markers hidden because the canonical marker is selectable text
+table     -> table, tr, th, and td with rowSpan and colSpan
+code      -> pre and code
+formula   -> a readable textual formula block
+```
+
+Keep the visual reading order identical to canonical block order. Do not parse Markdown, render raw HTML, infer structure from text, expose Docling types, or independently rebuild table contents. Unsupported visual assets such as pictures, bounding boxes, and pixel-perfect PDF layout remain outside this workspace until the canonical contract explicitly supports them.
+
+Render headings, paragraphs, list items, code, formulas, and individual table cells through offset-bound text containers. Each selectable leaf must expose its canonical beginning with `data-start-offset`; highlights may split a leaf visually but must retain the original global ranges.
+
+### Structured selection and highlights
+
+Convert both browser `Range` boundaries to global canonical offsets using the nearest offset-bound text container and the boundary's UTF-16 position within that container. Handle boundaries placed on elements, rather than directly on text nodes, by resolving the adjacent text node in document order.
+
+After resolving and trimming the range, derive the selected passage only with:
+
+```ts
+document.text.slice(startOffset, endOffset)
+```
+
+Do not search for selected text or calculate offsets by counting all preceding DOM text. Browser-inserted whitespace, semantic elements, repeated passages, table layout, and hidden canonical separators make those approaches ambiguous.
+
+Selections may begin and end in different blocks, cells, or pages. The resulting global range includes any canonical block, table, row, cell, and page separators between its endpoints. Word counts, provisional highlights, notes, and assistant requests must all use the authoritative sliced passage.
+
+Project highlights continue to store only document-level `start` and `end` offsets plus their color and note associations. When rendering, intersect each highlight with every affected block or cell and wrap only the visible intersections. A highlight that crosses structural boundaries must remain one logical highlight even when rendered as several visual marks.
 
 The highlight palette:
 

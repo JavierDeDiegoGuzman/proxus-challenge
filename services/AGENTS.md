@@ -29,9 +29,9 @@ For the MVP it must:
 * enforce document limits;
 * extract their content with Docling;
 * preserve correct reading order as far as Docling provides it;
-* expose canonical plain text by page;
-* expose one canonical full-document text;
-* provide stable UTF-16 offsets compatible with JavaScript selections/highlights;
+* expose application-owned structured blocks by page;
+* expose one canonical full-document text without duplicating block or page text;
+* provide stable UTF-16 offsets for pages, blocks, and table cells that are compatible with JavaScript selections/highlights;
 * provide a clean HTTP API for the TypeScript backend.
 
 The implementation must optimize for:
@@ -139,7 +139,7 @@ Implement only:
 PDF ingestion
 PDF validation
 Docling conversion
-plain-text serialization
+structured canonical serialization
 page mapping
 canonical offsets
 HTTP API
@@ -318,9 +318,9 @@ DocumentConverter
     ↓
 DoclingDocument
     ↓
-per-page export_to_text()
+iterate items in reading order by page
     ↓
-normalization
+application-owned blocks and canonical text ranges
     ↓
 CanonicalDocument
     ↓
@@ -491,7 +491,7 @@ Use:
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "contentHash": "...",
   "pageCount": 2,
   "offsetEncoding": "utf-16",
@@ -504,15 +504,72 @@ Use:
 Model conceptually:
 
 ```python
-class CanonicalPage(BaseModel):
-    page_number: int
-    text: str
+class CanonicalRange(BaseModel):
     start_offset: int
     end_offset: int
 
 
+class CanonicalHeadingBlock(CanonicalRange):
+    type: Literal["heading"]
+    level: int
+
+
+class CanonicalParagraphBlock(CanonicalRange):
+    type: Literal["paragraph"]
+
+
+class CanonicalListItemBlock(CanonicalRange):
+    type: Literal["listItem"]
+    depth: int
+    enumerated: bool
+    marker: str
+
+
+class CanonicalCodeBlock(CanonicalRange):
+    type: Literal["code"]
+    language: str | None
+
+
+class CanonicalFormulaBlock(CanonicalRange):
+    type: Literal["formula"]
+
+
+class CanonicalTableCell(BaseModel):
+    row: int
+    column: int
+    row_span: int
+    column_span: int
+    header: bool
+    start_offset: int
+    end_offset: int
+
+
+class CanonicalTableBlock(CanonicalRange):
+    type: Literal["table"]
+    row_count: int
+    column_count: int
+    cells: list[CanonicalTableCell]
+
+
+CanonicalBlock = (
+    CanonicalHeadingBlock
+    | CanonicalParagraphBlock
+    | CanonicalListItemBlock
+    | CanonicalCodeBlock
+    | CanonicalFormulaBlock
+    | CanonicalTableBlock
+)
+
+
+class CanonicalPage(BaseModel):
+    page_number: int
+    start_offset: int
+    end_offset: int
+    blocks: list[CanonicalBlock]
+
+
 class CanonicalDocument(BaseModel):
-    schema_version: Literal[1]
+    schema_version: Literal[2]
     content_hash: str
     page_count: int
     offset_encoding: Literal["utf-16"]
@@ -525,6 +582,25 @@ Use the naming convention already established by the surrounding project where a
 
 Do not leak unnecessary Docling internal models into TypeScript.
 
+Text blocks may add only the metadata required to render their approved type, such as heading level,
+list depth and marker, or code language. Do not expose Docling references, provenance objects,
+bounding boxes, serializers, or arbitrary metadata.
+
+Support only these block types initially:
+
+```text
+heading
+paragraph
+listItem
+table
+code
+formula
+```
+
+Map other selectable text labels conservatively to `paragraph`. Captions remain textual content and
+are represented as paragraphs. Do not emit picture blocks, image assets, Markdown, HTML, or layout
+coordinates without a separately approved requirement.
+
 ---
 
 # Source of truth
@@ -536,40 +612,35 @@ Do NOT independently produce:
 ```text
 Docling full text
 +
-another page extraction
+page text copies
 +
-another normalized frontend representation
+block or table-cell text copies
 ```
 
-Build the document from the page texts.
+Iterate the `DoclingDocument` items in reading order and build blocks, canonical text, and UTF-16
+ranges in the same operation. Never construct offsets by searching serialized text for an item's
+content; repeated content makes search-based mapping ambiguous.
 
-Use Docling:
+Blocks and table cells store ranges only. Consumers recover their authoritative content with a
+UTF-16 slice of `document.text`.
 
-```python
-doc.export_to_text(page_no=page_number)
+Use deterministic separators while appending canonical content:
+
+```text
+ordinary blocks              -> "\n\n"
+consecutive list items       -> "\n"
+table cells in one row       -> "\t"
+table rows                   -> "\n"
+pages                        -> PAGE_SEPARATOR
 ```
 
-for each page.
+Include a list marker in the list item's canonical range so selected text and assistant context
+retain list semantics. Separators belong to `document.text` but remain outside leaf block and cell
+ranges. A table block range encompasses its cells and internal table separators.
 
-Then normalize each page.
-
-Finally construct:
-
-```python
-document_text = PAGE_SEPARATOR.join(
-    page.text for page in pages
-)
-```
-
-The canonical full text MUST be generated from the canonical pages.
-
-Do not separately call:
-
-```python
-doc.export_to_text()
-```
-
-and assume it is necessarily byte-for-byte identical to the page concatenation.
+Do not use `export_to_markdown()`, `export_to_html()`, or raw Docling JSON as the canonical public
+representation. Do not keep a legacy `schemaVersion: 1` compatibility path unless separately
+approved.
 
 This invariant is important for frontend highlights.
 
@@ -597,14 +668,16 @@ first PDF page → pageNumber = 1
 
 Normalization must be conservative and deterministic.
 
-For each page:
+For each textual value contributed by a block or table cell, before appending it:
 
 1. normalize Unicode to NFC;
 2. convert `\r\n` to `\n`;
 3. convert remaining `\r` to `\n`;
 4. replace NBSP with normal spaces;
 5. remove trailing whitespace from lines;
-6. strip whitespace from the beginning and end of the page.
+6. strip outer whitespace without altering meaningful internal indentation.
+
+Do not renormalize assembler-owned block, row, cell, or page separators.
 
 Do not perform semantic cleanup.
 
@@ -690,7 +763,7 @@ For every page:
 ```text
 endOffset - startOffset
 ==
-utf16_length(page.text)
+utf16_length(UTF16_SLICE(document.text, page.startOffset, page.endOffset))
 ```
 
 For the first page:
@@ -732,27 +805,41 @@ pages[i].pageNumber == i + 1
 ```
 
 ```text
-document.text
-==
-PAGE_SEPARATOR.join(page.text for page in pages)
+pages[0].startOffset == 0
 ```
 
 ```text
-UTF16_SLICE(
-    document.text,
-    page.startOffset,
-    page.endOffset
-)
+pages[i].startOffset
 ==
-page.text
+pages[i - 1].endOffset + utf16_length(PAGE_SEPARATOR)
 ```
 
-Offsets must be:
+```text
+pages[-1].endOffset == utf16_length(document.text)
+```
+
+```text
+document.text
+==
+PAGE_SEPARATOR.join(
+    UTF16_SLICE(document.text, page.startOffset, page.endOffset)
+    for page in pages
+)
+```
+
+Every block range must be contained within its page range. Every table-cell range must be contained
+within its table block and page ranges. Slicing `document.text` by a leaf range must reproduce the
+exact normalized text that was appended for that leaf.
+
+Page, block, and cell offsets must be:
 
 * ordered;
 * non-negative;
 * non-overlapping;
 * deterministic.
+
+Gaps between ranges must contain only the declared canonical separators. Empty pages have no blocks
+and equal start/end offsets.
 
 Tests must enforce these invariants.
 
@@ -789,9 +876,9 @@ Return that page as:
 ```json
 {
   "pageNumber": 4,
-  "text": "",
   "startOffset": 1234,
-  "endOffset": 1234
+  "endOffset": 1234,
+  "blocks": []
 }
 ```
 
@@ -1135,12 +1222,27 @@ Given non-PDF bytes:
 
 ## Required test: canonical composition
 
-Assert:
+Assert that page ranges compose one continuous document with exactly one `PAGE_SEPARATOR` between
+adjacent pages, and that every leaf range reproduces the normalized text appended for that leaf.
 
-```python
-document.text == "\n\n".join(
-    page.text for page in document.pages
-)
+Cover ordinary block, list, table-cell, table-row, and page separators.
+
+---
+
+## Required test: structured blocks
+
+Build deterministic structured content containing a heading, repeated paragraph text, a list, code,
+a formula, and a table with a spanning cell.
+
+Verify:
+
+```text
+→ blocks preserve Docling reading order
+→ repeated text never requires search-based offset mapping
+→ every block uses an approved public discriminator
+→ table coordinates and spans remain intact
+→ cell ranges do not duplicate merged-cell content
+→ no Docling internal model leaks through the response
 ```
 
 ---
@@ -1318,12 +1420,14 @@ The MVP is complete only when all of the following hold:
 * [ ] Documents are never silently truncated.
 * [ ] OCR is disabled.
 * [ ] Image-only PDFs are rejected.
-* [ ] Text is extracted per page with Docling.
-* [ ] Canonical full text is built exclusively from canonical page text.
+* [ ] Structured content is extracted in page reading order with Docling.
+* [ ] Canonical full text, blocks, and UTF-16 ranges are built in one deterministic operation.
+* [ ] Pages and blocks do not duplicate canonical text.
+* [ ] Tables preserve cell coordinates, headers, and row/column spans.
 * [ ] Text normalization is deterministic.
 * [ ] SHA-256 is calculated from original PDF bytes.
 * [ ] Offsets use UTF-16 code units.
-* [ ] Page slicing invariants are tested.
+* [ ] Page, block, and table-cell slicing invariants are tested.
 * [ ] Invalid inputs return structured errors.
 * [ ] No stack traces or document contents leak through the API.
 * [ ] The Docling converter is reused rather than constructed per request.

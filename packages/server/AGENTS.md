@@ -60,8 +60,11 @@ web
 - Do not trust the filename or browser-supplied media type as proof that the bytes are a PDF.
 - Effect may persist the bounded multipart upload in a scoped temporary file. Read it through `FileSystem` and do not create a permanent copy of the uploaded PDF bytes.
 - Forward the original bytes, filename, and media type with native `fetch`, `FormData`, and `Blob`.
-- Return the validated canonical document without renormalizing text, rebuilding pages, adding page labels, or recalculating offsets.
+- Return the validated canonical document without renormalizing text, rebuilding pages or blocks, adding page labels, recalculating offsets, or discarding table-cell structure.
 - Save the validated canonical response through `CanonicalDocumentRepository` before returning it. Persist only the canonical document; never persist the uploaded PDF bytes for the assistant flow.
+- Preserve canonical text, page ranges, structured blocks, table cells, and every processor-owned UTF-16 offset exactly across validation, persistence, and the browser response.
+- Derive authoritative page or selection text with UTF-16 slices of `document.text`; do not recreate removed per-page or per-block text copies in TypeScript.
+- Keep structured blocks presentation-neutral and do not interpret or translate Docling item types in the backend. The processor owns the application-facing block mapping, while the web application owns rendering.
 
 ## Processor client
 
