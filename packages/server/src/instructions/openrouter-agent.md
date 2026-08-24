@@ -8,7 +8,7 @@ These instructions apply to server-side AI agent and OpenRouter work routed here
 - The supported tutor path depends on the provider-neutral `AgentService` domain contract.
 - `OpenRouterAgentService` implements that contract with `@openrouter/agent` under `src/infra/agents`.
 - Effect owns dependency injection, configuration, typed errors, lifecycle, cancellation, and streaming composition.
-- The current phase is a base conversational agent with no tools.
+- The current runtime is a base conversational agent with no tools. The approved PDF assistant target is specified separately in `pdf-assistant.md`.
 
 The supported dependency flow is:
 
@@ -72,14 +72,13 @@ OPENROUTER_TIMEOUT_MS
 - Translate domain history into SDK input only inside the adapter.
 - Release and cancel the SDK request when stream consumption completes, fails, times out, or is interrupted.
 
-## Current phase: no tools
+## Current runtime and scoped tool approval
 
-Do **not** implement, register, or configure tools in the current base-agent phase. This includes:
+Do **not** implement, register, or configure tools for the current base tutor. Outside the PDF assistant exception below, prohibited capabilities include:
 
 ```text
 application tools
-OpenRouter server tools
-openrouter:web_search
+unapproved OpenRouter server tools
 openrouter:web_fetch
 Perplexity/search-engine configuration
 RAG tools
@@ -89,7 +88,7 @@ tool approval / HITL
 tool-specific schemas
 ```
 
-Tool support is a separate feature phase and requires explicit approval.
+The only approved target exception is OpenRouter server-side web search for the PDF assistant `expand` and `chat` skills. Follow `pdf-assistant.md` when that feature is implemented; `summarize`, `simplify`, and the current base tutor remain tool-free.
 
 ## Schema policy
 
@@ -100,7 +99,7 @@ Tool support is a separate feature phase and requires explicit approval.
 
 ## Future server-tool compatibility
 
-When a later approved phase adds web access or other server tools:
+When implementing the approved PDF assistant web search or another separately approved server tool:
 
 - prefer OpenRouter server tools over recreating equivalent provider functionality locally;
 - use the current OpenRouter server-tool API rather than deprecated web plugins or model suffixes;
@@ -140,7 +139,7 @@ Validate at minimum:
 - streaming produces the provider-neutral application contract;
 - timeout and cancellation behavior remain bounded;
 - application and domain modules contain no OpenRouter SDK types;
-- no tools or web-search behavior were introduced accidentally.
+- the current base tutor remains tool-free and no unapproved tools were introduced.
 
 Run:
 

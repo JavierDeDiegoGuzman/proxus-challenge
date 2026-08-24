@@ -15,6 +15,7 @@ Some server subsystems have additional implementation rules under `src/instructi
 Before modifying a listed subsystem, read and follow its referenced instruction file. Keep detailed feature rules in the corresponding file instead of duplicating them in this `AGENTS.md`.
 
 - **AI agents / OpenRouter:** read `src/instructions/openrouter-agent.md` before changing agent runtime code, LLM/model integration, OpenRouter configuration, agent streaming, agent execution, or dependencies used by the agent stack. This includes changes under `src/domain/agents`, `src/infra/agents`, and any application/transport code that directly composes the agent runtime.
+- **PDF assistant tasks and chat:** read `src/instructions/pdf-assistant.md` before changing `/api/tasks`, `/api/chat`, canonical-document persistence, PDF selection or context contracts, task or chat skills, prompt templates, web-search behavior, or retrieval-related code.
 
 ## Implementation policy
 
@@ -22,7 +23,7 @@ Before modifying a listed subsystem, read and follow its referenced instruction 
 - Reuse existing Effect services, layers, HTTP API contracts, and platform capabilities before adding code or dependencies.
 - Do not introduce repositories, use-case classes, factories, or interfaces solely to wrap one straight HTTP call.
 - Add a service boundary when it provides concrete composition or test value; keep its contract and sole implementation together when another layer would add no clarity.
-- Do not add retries, queues, caches, persistence, background jobs, or circuit breakers without an approved requirement.
+- Do not add retries, queues, caches, persistence, background jobs, or circuit breakers without an approved requirement. Canonical-document persistence is approved only for the PDF assistant scope defined in `src/instructions/pdf-assistant.md`.
 
 ## HTTP contracts
 
@@ -46,9 +47,10 @@ web
 - Accept `multipart/form-data` with exactly one `file` part.
 - Enforce a 50 MiB file limit at the public HTTP boundary; the Python processor remains authoritative for PDF validity and page limits.
 - Do not trust the filename or browser-supplied media type as proof that the bytes are a PDF.
-- Effect may persist the bounded multipart upload in a scoped temporary file. Read it through `FileSystem` and do not create a permanent backend copy.
+- Effect may persist the bounded multipart upload in a scoped temporary file. Read it through `FileSystem` and do not create a permanent copy of the uploaded PDF bytes.
 - Forward the original bytes, filename, and media type with native `fetch`, `FormData`, and `Blob`.
 - Return the validated canonical document without renormalizing text, rebuilding pages, adding page labels, or recalculating offsets.
+- The current extraction handler does not persist the canonical response. When implementing PDF assistant persistence, store only the validated canonical document according to `src/instructions/pdf-assistant.md`.
 
 ## Processor client
 
