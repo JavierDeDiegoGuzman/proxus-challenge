@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent }
 import type { PdfProject, WorkspaceChatMessage } from "../App.tsx";
 import { StreamRequestError } from "../api-client/stream-ndjson.ts";
 import { streamPdfChat } from "../domain/pdf-assistant/stream.ts";
+import { MarkdownContent } from "./MarkdownContent.tsx";
 
 interface ChatProps {
   readonly project: PdfProject | undefined;
@@ -164,7 +165,12 @@ export function Chat({ project, onClose, onUpdateProject }: ChatProps) {
             aria-busy={message.status === "generating"}
           >
             {message.role === "assistant" && <span className="assistant-avatar" aria-hidden="true">P</span>}
-            <p>{message.content || (message.status === "generating" ? "Thinking…" : "")}</p>
+            <div className="chat-message-content">
+              <MarkdownContent
+                content={message.content || (message.status === "generating" ? "Thinking…" : "")}
+                isStreaming={message.status === "generating"}
+              />
+            </div>
           </article>
         ))}
       </div>

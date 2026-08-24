@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.0 - 2026-08-24
+
+### Added
+
+- Added safe Markdown rendering for PDF chat, generated notes, and editable manual-note previews.
+
 ## 2.4.1 - 2026-08-24
 
 ### Changed

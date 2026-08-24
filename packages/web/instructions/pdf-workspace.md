@@ -105,9 +105,9 @@ Each note contains:
 * Content containing the result returned by the backend.
 * A delete action represented by a trash icon at the top of the note item.
 
-Manual notes start empty and provide an editor whose content remains editable whenever the note is reopened.
+Manual notes start empty and provide an editor whose content remains editable whenever the note is reopened. Render a safe Markdown preview below the editor whenever it contains text.
 
-Generated content streams from the backend. Deleting a generated note, closing Notes, or switching projects must cancel its in-flight request.
+Generated content streams from the backend and must render as safe Markdown while incomplete snapshots arrive. Deleting a generated note, closing Notes, or switching projects must cancel its in-flight request.
 
 Each note can be expanded or collapsed independently.
 
@@ -127,6 +127,7 @@ The Chat panel is displayed to the left of the PDF.
 * Use a minimal visual style similar to ChatGPT.
 * Send `contentHash`, completed provider-neutral conversation history, and the new question to `POST /api/chat`.
 * Replace the assistant placeholder with every cumulative NDJSON output snapshot and show stable failure copy for HTTP or stream errors.
+* Render user and assistant messages as safe Markdown, including incomplete assistant Markdown during streaming.
 * Allow one in-flight chat turn at a time and cancel it when Chat closes or the active project changes.
 * The panel header is titled `Chatea con ProxIA`, without subtitles or demo labels.
 * Do not display a divider above the text composer.

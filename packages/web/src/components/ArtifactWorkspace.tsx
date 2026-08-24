@@ -21,6 +21,7 @@ import type {
 import { StreamRequestError } from "../api-client/stream-ndjson.ts";
 import { extractDocumentAction } from "../domain/documents/atoms.ts";
 import { streamPdfTask } from "../domain/pdf-assistant/stream.ts";
+import { MarkdownContent } from "./MarkdownContent.tsx";
 
 interface ArtifactWorkspaceProps {
   readonly project: PdfProject | undefined;
@@ -831,18 +832,29 @@ export function NotesPanel({
                       <blockquote>“{note.quote}”</blockquote>
                       {note.action === "Manual note"
                         ? (
-                            <textarea
-                              className="manual-note-input"
-                              value={note.content}
-                              rows={5}
-                              aria-label="Manual note content"
-                              placeholder="Write your note…"
-                              onChange={(event) => onUpdateNoteContent(note.id, event.currentTarget.value)}
-                            />
+                            <div className="manual-note-editor">
+                              <textarea
+                                className="manual-note-input"
+                                value={note.content}
+                                rows={5}
+                                aria-label="Manual note content"
+                                placeholder="Write your note…"
+                                onChange={(event) => onUpdateNoteContent(note.id, event.currentTarget.value)}
+                              />
+                              {note.content.trim().length > 0 && (
+                                <section className="manual-note-preview" aria-label="Manual note preview">
+                                  <p className="manual-note-preview-label">Preview</p>
+                                  <MarkdownContent content={note.content} />
+                                </section>
+                              )}
+                            </div>
                           )
                         : (
                             <div className="generated-note-content" aria-live="polite">
-                              <p>{note.content || (note.status === "generating" ? "Generating…" : "")}</p>
+                              <MarkdownContent
+                                content={note.content || (note.status === "generating" ? "Generating…" : "")}
+                                isStreaming={note.status === "generating"}
+                              />
                               {note.status === "generating" && note.content.length > 0 && (
                                 <span className="generation-status" role="status">Generating…</span>
                               )}
