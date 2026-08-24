@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { AgentMessage } from "../schemas/agent-message.ts";
 import { PdfDocumentStorageUnavailableError } from "../schemas/document.ts";
 
@@ -15,7 +15,10 @@ export type PdfTaskRequest = typeof PdfTaskRequest.Type;
 
 export const PdfChatRequest = Schema.Struct({
   contentHash: Schema.String,
-  contextMode: Schema.Union([Schema.Literal("text"), Schema.Literal("graph")]),
+  // Legacy requests default to the PDF-only path and can never opt into graph context implicitly.
+  contextMode: Schema.Union([Schema.Literal("text"), Schema.Literal("graph")]).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed("text"))
+  ),
   messages: Schema.Array(AgentMessage),
   input: Schema.String
 });
