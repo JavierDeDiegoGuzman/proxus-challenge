@@ -738,44 +738,120 @@
     text-transform: uppercase;
   }
 
-  .document-text {
+  .document-content {
     color: #28343f;
     font-family: Georgia, "Times New Roman", serif;
     font-size: clamp(0.95rem, 1.2vw, 1.08rem);
     line-height: 1.85;
+  }
+
+  .document-heading {
+    margin: 1.5em 0 0.55em;
+    color: #1f2937;
+    line-height: 1.25;
+  }
+
+  .document-content > .document-heading:first-child {
+    margin-top: 0;
+  }
+
+  .document-paragraph {
+    margin: 0 0 1.05em;
+  }
+
+  .document-list {
+    margin-top: 0;
+    margin-bottom: 1.05em;
+    padding: 0;
+    list-style: none;
+  }
+
+  .document-list li + li {
+    margin-top: 0.35em;
+  }
+
+  .document-table-scroll {
+    overflow-x: auto;
+    margin: 1.35em 0;
+  }
+
+  .document-table-scroll table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.88em;
+    line-height: 1.5;
+  }
+
+  .document-table-scroll th,
+  .document-table-scroll td {
+    border: 1px solid #cfdad8;
+    padding: 0.55rem 0.65rem;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .document-table-scroll th {
+    background: #edf4f3;
+    color: #243438;
+    font-weight: 700;
+  }
+
+  .document-code {
+    overflow-x: auto;
+    margin: 1.35em 0;
+    border: 1px solid #d9e3e1;
+    border-radius: 0.6rem;
+    background: #f5f8f7;
+    padding: 0.9rem 1rem;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    font-size: 0.84em;
+    line-height: 1.6;
+  }
+
+  .document-formula {
+    overflow-x: auto;
+    margin: 1.25em 0;
+    border-left: 3px solid #8dafab;
+    background: #f6f9f8;
+    padding: 0.65rem 0.85rem;
+    font-family: "STIX Two Text", "Cambria Math", Georgia, serif;
+  }
+
+  .document-offset-text {
     white-space: pre-wrap;
   }
 
-  .document-text::selection,
-  .document-text *::selection {
+  .document-content::selection,
+  .document-content *::selection {
     background: #bcdad7;
     color: #172126;
   }
 
-  .document-text mark {
+  .document-content mark {
     border-radius: 0.12rem;
     color: inherit;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
   }
 
-  .document-text mark.highlight-yellow {
+  .document-content mark.highlight-yellow {
     background: #fff176;
   }
 
-  .document-text mark.highlight-green {
+  .document-content mark.highlight-green {
     background: #b9f6ca;
   }
 
-  .document-text mark.highlight-pink {
+  .document-content mark.highlight-pink {
     background: #ffb3d1;
   }
 
-  .document-text mark.highlight-blue {
+  .document-content mark.highlight-blue {
     background: #a7e8f2;
   }
 
-  .document-text mark.has-notes {
+  .document-content mark.has-notes {
     cursor: pointer;
     text-decoration: underline;
     text-decoration-color: #2f6f73;
@@ -783,7 +859,7 @@
     text-underline-offset: 0.18em;
   }
 
-  .document-text mark.has-notes:focus-visible {
+  .document-content mark.has-notes:focus-visible {
     outline: 2px solid #2f6f73;
     outline-offset: 2px;
   }

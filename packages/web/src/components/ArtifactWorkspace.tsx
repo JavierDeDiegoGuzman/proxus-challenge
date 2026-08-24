@@ -3,7 +3,6 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { PdfTask } from "@proxus/shared";
 import {
-  Fragment,
   useEffect,
   useRef,
   useState,
@@ -23,6 +22,7 @@ import { extractDocumentAction } from "../domain/documents/atoms.ts";
 import { canonicalSelectionFromOffsets } from "../domain/documents/selection.ts";
 import { streamPdfTask } from "../domain/pdf-assistant/stream.ts";
 import { MarkdownContent } from "./MarkdownContent.tsx";
+import { StructuredDocument } from "./StructuredDocument.tsx";
 
 interface ArtifactWorkspaceProps {
   readonly project: PdfProject | undefined;
@@ -45,13 +45,6 @@ type DocumentSelection =
   | { readonly type: "too-short"; readonly wordCount: number }
   | { readonly type: "too-long"; readonly wordCount: number }
   | { readonly type: "valid"; readonly passage: SelectedPassage };
-
-interface TextSegment {
-  readonly start: number;
-  readonly end: number;
-  readonly color: HighlightColor | undefined;
-  readonly noteIds: readonly string[];
-}
 
 interface ToolbarPosition {
   readonly x: number;
@@ -704,56 +697,12 @@ export function ArtifactWorkspace({
           onPointerUp={highlightCurrentSelection}
           onKeyUp={highlightCurrentSelection}
         >
-          {documentPages.map((page, index) => {
-            const previousPage = documentPages[index - 1];
-            // Keep the canonical separator as a text node between visual pages so global offsets remain exact.
-            const separator = previousPage === undefined
-              ? ""
-              : documentText.slice(previousPage.endOffset, page.startOffset);
-
-            return (
-              <Fragment key={page.pageNumber}>
-                {separator}
-                <article
-                  className="document-page"
-                  aria-label={`Page ${page.pageNumber}`}
-                  data-page-label={`Page ${page.pageNumber}`}
-                >
-                  <div className="document-text">
-                    {buildTextSegments(
-                      documentText,
-                      project.highlights,
-                      page.startOffset,
-                      page.endOffset
-                    ).map((segment) => {
-                      const content = documentText.slice(segment.start, segment.end);
-                      return segment.color === undefined
-                        ? <span key={`${segment.start}-${segment.end}`} data-start-offset={segment.start}>{content}</span>
-                        : (
-                            <mark
-                              key={`${segment.start}-${segment.end}`}
-                              data-start-offset={segment.start}
-                              className={`highlight-${segment.color} ${segment.noteIds.length > 0 ? "has-notes" : ""}`}
-                              role={segment.noteIds.length > 0 ? "button" : undefined}
-                              tabIndex={segment.noteIds.length > 0 ? 0 : undefined}
-                              aria-label={segment.noteIds.length > 0 ? `Open ${segment.noteIds.length} associated note${segment.noteIds.length === 1 ? "" : "s"}` : undefined}
-                              onClick={() => onOpenNotes(segment.noteIds)}
-                              onKeyDown={(event) => {
-                                if (segment.noteIds.length > 0 && (event.key === "Enter" || event.key === " ")) {
-                                  event.preventDefault();
-                                  onOpenNotes(segment.noteIds);
-                                }
-                              }}
-                            >
-                              {content}
-                            </mark>
-                          );
-                    })}
-                  </div>
-                </article>
-              </Fragment>
-            );
-          })}
+          <StructuredDocument
+            documentText={documentText}
+            pages={documentPages}
+            highlights={project.highlights}
+            onOpenNotes={onOpenNotes}
+          />
         </div>
       </div>
     </main>
@@ -983,18 +932,26 @@ function resolveTextBoundary(node: Node, offset: number, edge: BoundaryEdge): Te
   }
 
   if (edge === "start") {
-    const nextChild = node.childNodes.item(offset);
-    const textNode = nextChild === null ? findTextDescendant(node, "end") : findTextDescendant(nextChild, "start");
-    return textNode === undefined
-      ? undefined
-      : { node: textNode, offset: nextChild === null ? textNode.data.length : 0 };
+    for (let childIndex = offset; childIndex < node.childNodes.length; childIndex += 1) {
+      const textNode = findTextDescendant(node.childNodes.item(childIndex), "start");
+      if (textNode !== undefined) {
+        return { node: textNode, offset: 0 };
+      }
+    }
+
+    const finalTextNode = findTextDescendant(node, "end");
+    return finalTextNode === undefined ? undefined : { node: finalTextNode, offset: finalTextNode.data.length };
   }
 
-  const previousChild = offset > 0 ? node.childNodes.item(offset - 1) : null;
-  const textNode = previousChild === null ? findTextDescendant(node, "start") : findTextDescendant(previousChild, "end");
-  return textNode === undefined
-    ? undefined
-    : { node: textNode, offset: previousChild === null ? 0 : textNode.data.length };
+  for (let childIndex = offset - 1; childIndex >= 0; childIndex -= 1) {
+    const textNode = findTextDescendant(node.childNodes.item(childIndex), "end");
+    if (textNode !== undefined) {
+      return { node: textNode, offset: textNode.data.length };
+    }
+  }
+
+  const firstTextNode = findTextDescendant(node, "start");
+  return firstTextNode === undefined ? undefined : { node: firstTextNode, offset: 0 };
 }
 
 /**
@@ -1033,40 +990,6 @@ function findTextDescendant(root: Node, edge: BoundaryEdge): Text | undefined {
  */
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(Math.max(value, minimum), maximum);
-}
-
-/**
- * Splits a bounded part of the canonical document at highlight boundaries.
- *
- * @param text - Complete canonical document text.
- * @param highlights - Document-level highlighted ranges.
- * @param rangeStart - Inclusive page start offset.
- * @param rangeEnd - Exclusive page end offset.
- * @returns Renderable segments restricted to the requested canonical page range.
- */
-function buildTextSegments(
-  text: string,
-  highlights: readonly TextHighlight[],
-  rangeStart = 0,
-  rangeEnd = text.length
-): readonly TextSegment[] {
-  const boundaries = [...new Set([
-    rangeStart,
-    rangeEnd,
-    ...highlights.flatMap((highlight) => [highlight.start, highlight.end])
-      .filter((offset) => offset > rangeStart && offset < rangeEnd)
-  ])].sort((left, right) => left - right);
-
-  return boundaries.slice(0, -1).map((start, index) => {
-    const end = boundaries[index + 1] ?? rangeEnd;
-    const activeHighlights = highlights.filter((highlight) => highlight.start <= start && highlight.end >= end);
-    return {
-      start,
-      end,
-      color: activeHighlights.at(-1)?.color,
-      noteIds: [...new Set(activeHighlights.flatMap((highlight) => highlight.noteIds))]
-    };
-  });
 }
 
 /** Renders the trash icon for note deletion. */

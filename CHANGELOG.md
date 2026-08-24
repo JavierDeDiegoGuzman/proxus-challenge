@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.0.0 - 2026-08-24
+
+### Added
+
+- Added structured PDF reading for headings, lists, tables, code, and formulas while preserving selectable highlights.
+
+### Changed
+
+- Moved PDF rendering, selections, and assistant passages to one canonical UTF-16 document representation.
+
 ## 2.6.0 - 2026-08-24
 
 ### Added
