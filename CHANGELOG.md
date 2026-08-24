@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.1 - 2026-08-24
+
+### Changed
+
+- Required PDF note selections to contain between 15 and 100 words.
+
 ## 2.3.0 - 2026-08-24
 
 ### Removed

@@ -53,7 +53,9 @@ The PDF content occupies the central panel.
 * Preserve the canonical separator between page texts so selections and highlights continue to use document-level UTF-16 offsets.
 * The text is read-only.
 * The text must remain selectable, similarly to an e-reader such as Kindle.
-* A user may select a maximum of 100 words at once.
+* A valid selection contains between 15 and 100 words, inclusive.
+* Keep selections shorter than 15 words available while the user is extending them, but do not highlight them or show note actions.
+* Reject selections longer than 100 words and explain the allowed limit.
 * The selected-word counter must react immediately to the browser selection and return to `0 words selected` when the selection is cleared or focus moves outside the PDF text.
 * Keep the selected-word counter, color palette, and conditional note actions centered as a single group.
 * Leave clear visual spacing between the color palette and the note actions.

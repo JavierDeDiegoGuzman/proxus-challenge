@@ -36,6 +36,7 @@ interface SelectedPassage {
 
 type DocumentSelection =
   | { readonly type: "empty" }
+  | { readonly type: "too-short"; readonly wordCount: number }
   | { readonly type: "too-long"; readonly wordCount: number }
   | { readonly type: "valid"; readonly passage: SelectedPassage };
 
@@ -81,6 +82,8 @@ const HIGHLIGHT_COLORS: ReadonlyArray<{ readonly name: HighlightColor; readonly 
 ];
 
 const MAX_PDF_PAGES = 20;
+const MIN_SELECTION_WORDS = 15;
+const MAX_SELECTION_WORDS = 100;
 
 /** Displays the PDF upload or reader state and coordinates selections, highlights, notes, and movable tools. */
 export function ArtifactWorkspace({
@@ -196,9 +199,15 @@ export function ArtifactWorkspace({
       return;
     }
 
+    if (selection.type === "too-short") {
+      storeSelectedPassage(undefined);
+      setSelectionError(`Select at least ${MIN_SELECTION_WORDS} words. This selection contains ${selection.wordCount}.`);
+      return;
+    }
+
     if (selection.type === "too-long") {
       storeSelectedPassage(undefined);
-      setSelectionError(`Select up to 100 words. This selection contains ${selection.wordCount}.`);
+      setSelectionError(`Select up to ${MAX_SELECTION_WORDS} words. This selection contains ${selection.wordCount}.`);
       window.getSelection()?.removeAllRanges();
       return;
     }
@@ -724,7 +733,7 @@ export function NotesPanel({
  * Reads and measures a native selection when it belongs to the PDF text.
  *
  * @param container - Element containing the extracted document text.
- * @returns A discriminated result for an empty, oversized, or valid selection.
+ * @returns A discriminated result for an empty, undersized, oversized, or valid selection.
  */
 function readDocumentSelection(container: HTMLDivElement | null): DocumentSelection {
   const nativeSelection = window.getSelection();
@@ -744,7 +753,10 @@ function readDocumentSelection(container: HTMLDivElement | null): DocumentSelect
   }
 
   const wordCount = text.split(/\s+/u).length;
-  if (wordCount > 100) {
+  if (wordCount < MIN_SELECTION_WORDS) {
+    return { type: "too-short", wordCount };
+  }
+  if (wordCount > MAX_SELECTION_WORDS) {
     return { type: "too-long", wordCount };
   }
 
