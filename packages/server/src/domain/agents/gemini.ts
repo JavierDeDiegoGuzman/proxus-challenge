@@ -6,7 +6,7 @@ import {
   Response
 } from "effect/unstable/ai";
 
-const defaultModel = "gemini-2.5-flash";
+const defaultModel = "gemini-3.6-flash";
 
 const FunctionCall = Schema.Struct({
   name: Schema.optional(Schema.String),
@@ -121,8 +121,11 @@ const promptContents = (prompt: LanguageModel.ProviderOptions["prompt"]): readon
 const geminiUrl = (model: string, apiKey: string) =>
   `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
+const normalizeToolName = (toolName: string) =>
+  toolName.replace(/^default_api\\?[:.]/, "");
+
 const toolParameters = (toolName: string) => {
-  switch (toolName) {
+  switch (normalizeToolName(toolName)) {    
     case "load_skill":
       return {
         type: "object",
@@ -212,6 +215,51 @@ const requestBody = (options: LanguageModel.ProviderOptions) => ({
 const firstFunctionCall = (parts: ReadonlyArray<GeminiPart>) =>
   parts.find((part) => part.functionCall?.name !== undefined)?.functionCall;
 
+const textualToolCallPattern =
+  /^\s*Tool call\s+([A-Za-z0-9_.-]+(?:\\?:[A-Za-z0-9_.-]+)?)\s*:\s*(\{[\s\S]*\})\s*$/i;
+
+const firstTextToolCall = (parts: ReadonlyArray<GeminiPart>) => {
+  for (const part of parts) {
+    if (part.text === undefined) {
+      continue;
+    }
+
+    const match = textualToolCallPattern.exec(part.text);
+
+    if (match === null) {
+      continue;
+    }
+
+    const rawName = match[1];
+    const rawArguments = match[2];
+
+    if (rawName === undefined || rawArguments === undefined) {
+      continue;
+    }
+
+    try {
+      const parsedArguments: unknown = JSON.parse(rawArguments);
+
+      if (
+        typeof parsedArguments !== "object" ||
+        parsedArguments === null ||
+        Array.isArray(parsedArguments)
+      ) {
+        continue;
+      }
+
+      return {
+        name: rawName,
+        args: parsedArguments as Record<string, unknown>
+      };
+    } catch {
+      continue;
+    }
+  }
+
+  return undefined;
+};
+
 const decodeGeminiResponse = (json: unknown) =>
   Schema.decodeUnknownSync(GeminiResponse)(json);
 
@@ -219,32 +267,48 @@ const toResponseParts = (
   parts: ReadonlyArray<GeminiPart>,
   tools: LanguageModel.ProviderOptions["tools"]
 ) => {
-  const functionCall = firstFunctionCall(parts);
+  const functionCall =
+    firstFunctionCall(parts) ??
+    firstTextToolCall(parts);
 
   if (functionCall?.name === undefined) {
-    return parts.flatMap((part) => part.text === undefined ? [] : [Response.makePart("text", { text: part.text })]);
+    return parts.flatMap((part) =>
+      part.text === undefined
+        ? []
+        : [Response.makePart("text", { text: part.text })]
+    );
   }
 
   const toolNames = new Set(tools.map((tool) => tool.name));
+  const normalizedName = normalizeToolName(functionCall.name);
 
-  const toolCall = toolNames.has(functionCall.name)
+  const resolvedToolName = toolNames.has(normalizedName)
+    ? normalizedName
+    : toolNames.has(functionCall.name)
+      ? functionCall.name
+      : undefined;
+
+  const toolCall = resolvedToolName !== undefined
     ? {
-        name: functionCall.name,
+        name: resolvedToolName,
         params: functionCall.args ?? {}
       }
     : toolNames.has("load_skill")
       ? {
           name: "load_skill",
-          params: { name: functionCall.name }
+          params: { name: normalizedName }
         }
       : {
-          name: functionCall.name,
+          name: normalizedName,
           params: functionCall.args ?? {}
         };
 
   if (!toolNames.has(toolCall.name)) {
     const availableTools = tools.map((tool) => tool.name).join(", ");
-    throw new Error(`Invalid tool call "${functionCall.name}". Available tools: ${availableTools}.`);
+
+    throw new Error(
+      `Invalid tool call "${functionCall.name}". Available tools: ${availableTools}.`
+    );
   }
 
   return [
@@ -256,7 +320,6 @@ const toResponseParts = (
     })
   ];
 };
-
 export const GeminiLanguageModelLive = Layer.effect(
   LanguageModel.LanguageModel,
   Effect.gen(function* () {
