@@ -1,6 +1,6 @@
 # Proxus Product Engineer Challenge
 
-Aplicación fullstack inspirada en Proxus con tutor académico conversacional, workspace de lectura de PDFs y artefactos de estudio.
+Aplicación fullstack inspirada en Proxus con tutor académico, asistente PDF streaming, workspace de lectura y artefactos de estudio.
 
 El objetivo del repo no es ser una app cerrada, sino una base razonable para que una persona candidata pueda demostrar criterio de producto, arquitectura fullstack y uso pragmático de AI.
 
@@ -89,7 +89,9 @@ URLs por defecto:
 ```bash
 pnpm run typecheck
 pnpm --filter @proxus/web run build
+pnpm --filter @proxus/web run test:stream
 pnpm --filter @proxus/server run test:openrouter-agent
+pnpm --filter @proxus/server run test:pdf-assistant
 pnpm --filter @proxus/server run test:pdf-processor
 ```
 

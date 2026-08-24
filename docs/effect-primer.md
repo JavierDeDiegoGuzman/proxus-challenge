@@ -59,7 +59,8 @@ Ejemplo conceptual:
 ```ts
 const InfraLive = Layer.mergeAll(
   FileMaterialRepository.layer(".data/materials/pdfs"),
-  FileArtifactRepository.layer(".data/artifacts")
+  FileArtifactRepository.layer(".data/artifacts"),
+  FileCanonicalDocumentRepository.layer(".data/documents")
 );
 ```
 
@@ -79,7 +80,9 @@ Dónde mirar:
 
 ## HTTP API
 
-El contrato HTTP vive en `packages/shared/src/api/*`. El server implementa esos endpoints con `HttpApiBuilder`; la web consume el contrato con un cliente Effect.
+El contrato HTTP vive en `packages/shared/src/api/*`. El server implementa las rutas JSON con `HttpApiBuilder`; la web consume el contrato con un cliente Effect.
+
+Los streams NDJSON usan `HttpRouter` porque la respuesta es incremental. Sus requests y eventos también se validan con schemas compartidos, y el navegador los consume con un parser cancellable común.
 
 Esto reduce duplicación entre backend y frontend.
 

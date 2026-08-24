@@ -25,6 +25,8 @@ Before a PDF has been uploaded to the active project:
 
 The backend response is the canonical document. Preserve its text, page metadata, and UTF-16 offsets exactly; do not renormalize the text or insert artificial page labels.
 
+Store the returned `contentHash` with the in-memory project. Assistant requests send this reference and selection offsets or chat history; they must not resend the canonical document.
+
 Display structured backend error messages when available. Use a generic upload error only for unexpected client or transport failures.
 
 ## Workspace After Uploading a PDF
@@ -87,9 +89,9 @@ The note creation interface must provide these four actions:
 * `Simplify`
 * `Manual note`
 
-The result of these actions will eventually come from the backend.
+`Summarize`, `Expand`, and `Simplify` call `POST /api/tasks` with the canonical document reference and selection offsets. The endpoint returns cumulative `output`, `error`, and `done` events as NDJSON. Create the note immediately, replace its content with every output snapshot, and expose generating and failed states without blocking other notes.
 
-Until that backend functionality exists, use dummy data.
+`Manual note` remains local and must not call the AI endpoint.
 
 ## Notes Panel
 
@@ -105,7 +107,7 @@ Each note contains:
 
 Manual notes start empty and provide an editor whose content remains editable whenever the note is reopened.
 
-Until the backend is available, use dummy content.
+Generated content streams from the backend. Deleting a generated note, closing Notes, or switching projects must cancel its in-flight request.
 
 Each note can be expanded or collapsed independently.
 
@@ -123,7 +125,9 @@ The Chat panel is displayed to the left of the PDF.
 * The chat allows the user to ask questions about the project's PDF.
 * Backend restrictions are handled by the backend.
 * Use a minimal visual style similar to ChatGPT.
-* Use dummy messages until the backend functionality is available.
+* Send `contentHash`, completed provider-neutral conversation history, and the new question to `POST /api/chat`.
+* Replace the assistant placeholder with every cumulative NDJSON output snapshot and show stable failure copy for HTTP or stream errors.
+* Allow one in-flight chat turn at a time and cancel it when Chat closes or the active project changes.
 * The panel header is titled `Chatea con ProxIA`, without subtitles or demo labels.
 * Do not display a divider above the text composer.
 * Pressing `Enter` sends the current message. Pressing `Shift+Enter` inserts a line break.

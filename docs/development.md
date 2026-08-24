@@ -69,8 +69,10 @@ pnpm --filter @proxus/web run dev
 ```bash
 pnpm run typecheck
 pnpm --filter @proxus/web run build
+pnpm --filter @proxus/web run test:stream
 pnpm --filter @proxus/server run typecheck
 pnpm --filter @proxus/server run test:openrouter-agent
+pnpm --filter @proxus/server run test:pdf-assistant
 pnpm --filter @proxus/server run test:pdf-processor
 ```
 

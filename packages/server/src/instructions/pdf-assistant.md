@@ -2,31 +2,32 @@
 
 These instructions apply to PDF-aware task and chat work routed here by `packages/server/AGENTS.md`. They extend the repository-root, server, and OpenRouter agent instructions.
 
-## Current state and approved target
+## Current runtime
 
-The current extraction path is stateless:
+The extraction and assistant path is:
 
 ```text
 web
   -> POST /api/documents/extract
   -> TypeScript backend
   -> pdf-processor
+  -> canonical document persisted by contentHash
   -> canonical document returned to the web application
 ```
 
 - The scoped multipart upload is discarded after extraction.
-- The canonical document is currently kept only in frontend memory.
-- The existing tutor agent has no PDF context or tools.
-- PDF task skills, PDF chat, canonical-document persistence, and web search are approved target capabilities, not current runtime behavior.
+- The canonical document is stored under `.data/documents`; the uploaded PDF bytes are not retained.
+- The base tutor remains independent from PDF context and tools.
+- PDF tasks, PDF chat, canonical-document persistence, and scoped web search are implemented runtime capabilities.
 
-Implement the target as two browser-facing endpoints:
+The browser-facing assistant endpoints are:
 
 ```text
 POST /api/tasks
 POST /api/chat
 ```
 
-Define both contracts with Effect Schema in `packages/shared`. The browser must call only the TypeScript backend and must never call OpenRouter, `pdf-processor`, or a search provider directly.
+Both return cumulative snapshots as `application/x-ndjson` records using `output`, `error`, and `done` events. Their contracts use Effect Schema in `packages/shared`. The browser must call only the TypeScript backend and must never call OpenRouter, `pdf-processor`, or a search provider directly.
 
 ## Canonical document persistence
 
@@ -34,7 +35,7 @@ Persist the canonical document returned by `pdf-processor`; do not persist the u
 
 - Use `contentHash` as the stable document reference shared with the browser.
 - Store canonical documents under `packages/server/.data/documents` in the local file-backed database.
-- Implement `CanonicalDocumentRepository` according to the general persistence rules in `packages/server/AGENTS.md`.
+- Keep `CanonicalDocumentRepository` aligned with the general persistence rules in `packages/server/AGENTS.md`.
 - Keep the repository contract minimal: save one canonical document and retrieve one by its reference.
 - Validate persisted data against the shared `CanonicalDocument` schema when reading it.
 - Represent missing documents and storage failures with explicit typed errors.
@@ -89,7 +90,7 @@ Pass the selected text separately from the surrounding pages. Prompts must state
 
 ## Skill routing
 
-Implement four separate skills:
+Keep four separate skills:
 
 ```text
 summarize
@@ -156,7 +157,7 @@ Keep the answer grounded in the PDF and clearly distinguish external information
 
 ## Prompt templates
 
-Use Eta for prompt templating when the skills are implemented. Add the dependency only with the first runtime prompt implementation.
+Eta is the prompt templating runtime for these skills.
 
 - Keep each prompt in a separate `.eta` file under the PDF assistant domain feature.
 - Give every template a small, task-specific render context.
@@ -182,6 +183,14 @@ PDFs are currently limited to 20 pages. Do not add RAG, embeddings, vector datab
 
 Keep skill behavior independent from persistence and context assembly so a future retrieval implementation can replace full-document loading if the page limit grows. Future compatibility does not justify retrieval abstractions now.
 
+## Browser streaming behavior
+
+- Store the extraction `contentHash` with the in-memory PDF project and send only that reference in assistant requests.
+- Replace chat messages and generated-note content with each cumulative `output` snapshot.
+- Treat `error` as a visible failed generation and `done` as successful completion unless an error was already received.
+- Cancel in-flight work when its project or consuming panel closes, and cancel note generation when its note is deleted.
+- Keep provider conversation types and tool data out of browser state.
+
 ## Tests and completion
 
 Validate at minimum:
@@ -200,5 +209,9 @@ Validate at minimum:
 Use deterministic repository, agent, and tool test doubles. Follow the root test-documentation rules and run the focused agent tests together with:
 
 ```bash
+pnpm --filter @proxus/server run test:pdf-assistant
+pnpm --filter @proxus/server run test:openrouter-agent
 pnpm --filter @proxus/server run typecheck
+pnpm --filter @proxus/web run test:stream
+pnpm --filter @proxus/web run build
 ```

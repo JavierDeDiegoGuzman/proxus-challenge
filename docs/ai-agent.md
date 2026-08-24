@@ -1,58 +1,69 @@
-# Tutor AI agent
+# AI agents
 
-## Objetivo
+## Runtime actual
 
-El tutor del backend mantiene una conversación académica por turnos y expone respuestas incrementales por HTTP. Trabaja únicamente con los mensajes proporcionados por el cliente y no tiene tools ni acceso directo a materiales, artifacts o servicios internos.
+El backend ofrece dos comportamientos sobre el mismo contrato neutral `AgentService`:
 
-El componente `Chat` de la web todavía usa respuestas dummy y no consume estos endpoints. La integración UI/backend es trabajo pendiente.
+- el tutor conversacional general, sin PDFs ni tools;
+- el asistente PDF con `summarize`, `simplify`, `expand` y `chat`.
+
+La web consume directamente el chat y las notas del asistente PDF mediante NDJSON. Conserva historial, notas y estados de generación dentro de cada proyecto en memoria; no persiste sesiones ni estado opaco del proveedor.
 
 ## Arquitectura
 
 ```text
-HTTP tutor routes
-  -> TutorChatService
-  -> AgentService
-  -> OpenRouterAgentService
-  -> @openrouter/agent
-  -> OpenRouter
+Tutor HTTP routes                 PDF assistant routes
+  -> TutorChatService               -> PdfAssistantService
+                  \                 /
+                    -> AgentService
+                    -> OpenRouterAgentService
+                    -> @openrouter/agent
+                    -> OpenRouter
 ```
 
 Archivos principales:
 
-- `packages/server/src/domain/agents/agent-service.ts`: contrato neutral del proveedor.
-- `packages/server/src/domain/agents/academic-tutor/tutor-chat-service.ts`: instrucciones académicas y adaptación al contrato HTTP.
-- `packages/server/src/infra/agents/openrouter-agent-service.ts`: ejecución, streaming, errores y cancelación.
+- `packages/server/src/domain/agents/agent-service.ts`: contrato neutral del proveedor y nombre neutral de tools aprobadas.
+- `packages/server/src/domain/agents/academic-tutor/tutor-chat-service.ts`: instrucciones académicas del tutor general.
+- `packages/server/src/domain/agents/pdf-assistant/`: contexto, routing de skills, prompts Eta y orquestación PDF.
+- `packages/server/src/infra/agents/openrouter-agent-service.ts`: ejecución, server tools, streaming, errores y cancelación.
 - `packages/server/src/infra/agents/openrouter-config.ts`: configuración con Effect.
-- `packages/server/src/transport/http/server.ts`: composición de layers y stream NDJSON.
+- `packages/server/src/transport/http/pdf-assistant-routes.ts`: `/api/tasks` y `/api/chat` mediante NDJSON.
 
-El dominio no importa tipos del SDK de OpenRouter. La traducción de historial y la interoperabilidad Promise/Effect viven exclusivamente en infraestructura.
+El dominio no importa tipos del SDK. La traducción de historial, `web-search` y la interoperabilidad Promise/Effect viven exclusivamente en infraestructura.
 
-## Contrato de conversación
+## Streaming
 
-El cliente envía:
-
-```json
-{
-  "messages": [
-    { "role": "user", "content": "What is a derivative?" },
-    { "role": "assistant", "content": "A derivative measures change." }
-  ],
-  "input": "Can you give me an example?"
-}
-```
-
-Solo existen mensajes `user` y `assistant`. El cliente conserva el historial provider-neutral y lo vuelve a enviar en el siguiente turno.
-
-La ruta `POST /api/tutor/chat/stream` devuelve NDJSON a los clientes que la consumen:
+`AgentService.stream` emite primero el mensaje del usuario y después snapshots acumulativos del assistant. Las rutas PDF filtran el mensaje interno de usuario y exponen:
 
 ```json
-{ "type": "message", "message": { "role": "user", "content": "Can you give me an example?" } }
-{ "type": "message", "message": { "role": "assistant", "content": "For" } }
-{ "type": "message", "message": { "role": "assistant", "content": "For example..." } }
+{ "type": "output", "output": "For" }
+{ "type": "output", "output": "For example..." }
 { "type": "done" }
 ```
 
-Los mensajes assistant del stream son snapshots acumulativos, no deltas específicos del proveedor.
+Un fallo iniciado después de enviar las cabeceras se convierte en un evento `error`. La cancelación del navegador interrumpe el stream Effect, aborta el `AbortSignal` del SDK y ejecuta su limpieza.
+
+El tutor conserva además `POST /api/tutor/chat` y `POST /api/tutor/chat/stream`. Su contrato de conversación continúa formado exclusivamente por mensajes `user` y `assistant`.
+
+## Contexto PDF y skills
+
+El backend carga el documento canónico por `contentHash` y calcula la selección con offsets UTF-16. Una selección dentro de una página recibe la anterior, actual y siguiente; una selección multipágina recibe las páginas atravesadas y la siguiente a la última.
+
+Cada skill tiene su propia plantilla Eta:
+
+- `summarize`: sin tools y con `floor(selectionWordCount / 2)` resuelto antes del prompt;
+- `simplify`: sin tools y limitado al contexto local;
+- `expand`: PDF completo y acceso opcional a web search;
+- `chat`: PDF completo, historial neutral y acceso opcional a web search.
+
+Los prompts delimitan el PDF como material no confiable. `expand` y `chat` indican al modelo que priorice el PDF, busque en la web solo cuando haga falta y diferencie ambas fuentes.
+
+## Tools
+
+La única tool implementada es el server tool `openrouter:web_search`. El dominio lo representa como `web-search`; el adapter lo traduce al tipo de OpenRouter.
+
+Solo `expand` y `chat` reciben esa capacidad. `summarize`, `simplify` y el tutor general permanecen sin tools. No hay RAG, web fetch, PDF tools, tools de aplicación ni flujos HITL.
 
 ## Configuración
 
@@ -66,21 +77,18 @@ OPENROUTER_TIMEOUT_MS=120000
 - El modelo es configurable sin tocar dominio o transporte.
 - El timeout limita cada llamada y se combina con la cancelación del consumidor.
 
-## Errores y cancelación
+## Errores
 
-Los fallos del SDK se convierten en `AgentExecutionError`. La respuesta pública permanece genérica y la causa original no cruza el límite de infraestructura.
+Los fallos del SDK se convierten en `AgentExecutionError`. La causa original permanece en infraestructura. Los errores de repositorio, selección y prompt se convierten en respuestas públicas estables antes de abrir el stream.
 
-Al terminar, fallar o interrumpirse un stream, el adaptador aborta la petición y cancela el resultado del SDK. No hay retries automáticos.
+No hay retries automáticos, persistencia de sesiones ni estado SDK en el cliente.
 
 ## Comprobaciones
 
 ```bash
 pnpm --filter @proxus/server run test:openrouter-agent
+pnpm --filter @proxus/server run test:pdf-assistant
 pnpm --filter @proxus/server run typecheck
+pnpm --filter @proxus/web run test:stream
+pnpm --filter @proxus/web run build
 ```
-
-La suite focalizada cubre configuración, ejecución básica, error tipado, streaming acumulativo y cancelación temprana.
-
-## Alcance actual
-
-No hay tools, RAG, acceso a PDFs, búsqueda web ni persistencia de sesiones. Esas capacidades requieren una fase aprobada y deben implementarse sobre `AgentService` y el runtime actual.

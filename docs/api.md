@@ -62,6 +62,8 @@ Acepta exactamente un campo `file` de hasta 50 MiB. El backend delega la extracc
 }
 ```
 
+Antes de responder, el backend guarda este documento validado bajo `.data/documents` usando `contentHash`. Los bytes originales del PDF no se conservan.
+
 Errores estables:
 
 - `400 INVALID_PDF`
@@ -71,6 +73,56 @@ Errores estables:
 - `422 PDF_PASSWORD_PROTECTED`
 - `500 PDF_EXTRACTION_FAILED`
 - `502 PDF_PROCESSOR_UNAVAILABLE`
+- `503 PDF_DOCUMENT_STORAGE_UNAVAILABLE`
+
+### PDF assistant
+
+```http
+POST /api/tasks
+POST /api/chat
+Accept: application/x-ndjson
+```
+
+Una tarea recibe únicamente la referencia y los offsets UTF-16:
+
+```json
+{
+  "contentHash": "sha256",
+  "startOffset": 120,
+  "endOffset": 260,
+  "task": "summarize"
+}
+```
+
+`task` admite `summarize`, `simplify` y `expand`. Una conversación recibe historial neutral del proveedor:
+
+```json
+{
+  "contentHash": "sha256",
+  "messages": [
+    { "role": "user", "content": "What does the author mean here?" },
+    { "role": "assistant", "content": "The author is describing..." }
+  ],
+  "input": "How does this connect to page 4?"
+}
+```
+
+Ambos endpoints envían snapshots acumulativos NDJSON:
+
+```json
+{ "type": "output", "output": "Partial" }
+{ "type": "output", "output": "Partial answer" }
+{ "type": "done" }
+```
+
+Si el modelo falla después de abrirse el stream, se devuelve `{ "type": "error", "message": "..." }` seguido de `done`. Los errores anteriores a las cabeceras conservan HTTP y JSON estables:
+
+- `404 PDF_DOCUMENT_NOT_FOUND`
+- `422 PDF_INVALID_SELECTION`
+- `502 PDF_ASSISTANT_UNAVAILABLE`
+- `503 PDF_DOCUMENT_STORAGE_UNAVAILABLE`
+
+Estas rutas usan `HttpRouter` porque su respuesta es incremental. Requests, eventos y errores están definidos con Effect Schema en `packages/shared`, pero las rutas no aparecen como endpoints JSON convencionales en OpenAPI.
 
 ### Artifacts
 
@@ -113,6 +165,7 @@ El contrato estable representa cada opción como `{ id, text }`.
 - Cliente API: `packages/web/src/api-client/client.ts`
 - Runtime Effect: `packages/web/src/lib/runtime.ts`
 - Acción de extracción: `packages/web/src/domain/documents/atoms.ts`
+- Streaming PDF assistant: `packages/web/src/domain/pdf-assistant/stream.ts`
 - Streaming tutor: `packages/web/src/domain/tutor/stream.ts`
 
-El helper de streaming existe, pero el componente `Chat` actual todavía muestra respuestas dummy y no lo invoca.
+El componente `Chat` y las notas generadas consumen los endpoints streaming directamente y sustituyen su contenido con snapshots acumulativos.

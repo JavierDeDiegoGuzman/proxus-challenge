@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.4.0 - 2026-08-24
+
+### Added
+
+- Added streaming PDF summarize, simplify, expand, and grounded chat workflows.
+- Added canonical-document persistence using stable content-hash references.
+- Added scoped web search for PDF expansion and chat when document context is insufficient.
+
+### Changed
+
+- Connected generated notes and PDF chat to cumulative backend streaming responses.
+
 ## 2.3.1 - 2026-08-24
 
 ### Changed

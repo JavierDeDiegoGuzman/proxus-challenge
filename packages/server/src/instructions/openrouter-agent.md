@@ -8,7 +8,7 @@ These instructions apply to server-side AI agent and OpenRouter work routed here
 - The supported tutor path depends on the provider-neutral `AgentService` domain contract.
 - `OpenRouterAgentService` implements that contract with `@openrouter/agent` under `src/infra/agents`.
 - Effect owns dependency injection, configuration, typed errors, lifecycle, cancellation, and streaming composition.
-- The current runtime is a base conversational agent with no tools. The approved PDF assistant target is specified separately in `pdf-assistant.md`.
+- The base conversational tutor has no tools. The implemented PDF assistant runtime is specified separately in `pdf-assistant.md` and grants web search only to `expand` and `chat`.
 
 The supported dependency flow is:
 
@@ -88,18 +88,18 @@ tool approval / HITL
 tool-specific schemas
 ```
 
-The only approved target exception is OpenRouter server-side web search for the PDF assistant `expand` and `chat` skills. Follow `pdf-assistant.md` when that feature is implemented; `summarize`, `simplify`, and the current base tutor remain tool-free.
+The only approved exception is OpenRouter server-side web search for the PDF assistant `expand` and `chat` skills. `summarize`, `simplify`, and the base tutor remain tool-free.
 
 ## Schema policy
 
 - Effect Schema remains the canonical schema system for application and domain code.
 - Do not introduce Zod into domain models or replace existing Effect Schema definitions.
-- Do not add Zod while the agent has no tools.
-- If a later approved tool phase requires Zod, confine it to the OpenRouter infrastructure/tool adapter.
+- The current OpenRouter server-side web-search tool requires no Zod dependency.
+- If a later approved client-executed tool requires Zod, confine it to the OpenRouter infrastructure/tool adapter.
 
-## Future server-tool compatibility
+## Server-tool compatibility
 
-When implementing the approved PDF assistant web search or another separately approved server tool:
+For the implemented PDF assistant web search or another separately approved server tool:
 
 - prefer OpenRouter server tools over recreating equivalent provider functionality locally;
 - use the current OpenRouter server-tool API rather than deprecated web plugins or model suffixes;
@@ -107,7 +107,7 @@ When implementing the approved PDF assistant web search or another separately ap
 - keep model selection independent from search-engine selection;
 - add only the schemas and dependencies required by implemented tools.
 
-Do not add these capabilities pre-emptively.
+Do not add any further capabilities pre-emptively.
 
 ## Execution limits and errors
 
@@ -140,6 +140,7 @@ Validate at minimum:
 - timeout and cancellation behavior remain bounded;
 - application and domain modules contain no OpenRouter SDK types;
 - the current base tutor remains tool-free and no unapproved tools were introduced.
+- only PDF `expand` and `chat` requests translate the provider-neutral `web-search` capability into `openrouter:web_search`.
 
 Run:
 

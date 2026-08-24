@@ -39,6 +39,7 @@ Before modifying a listed subsystem, read and follow its referenced instruction 
 
 - Define every browser-facing API contract and schema in `packages/shared`.
 - Implement shared endpoints with Effect HTTP API handlers.
+- Streaming endpoints may use a manual `HttpRouter` route when `HttpApiBuilder` cannot represent an incremental response. Keep their request, event, and error schemas in `packages/shared` and use NDJSON consistently.
 - Validate responses from internal services before returning them to clients.
 - Do not expose Python, FastAPI, or Docling implementation types through the public API.
 
@@ -60,7 +61,7 @@ web
 - Effect may persist the bounded multipart upload in a scoped temporary file. Read it through `FileSystem` and do not create a permanent copy of the uploaded PDF bytes.
 - Forward the original bytes, filename, and media type with native `fetch`, `FormData`, and `Blob`.
 - Return the validated canonical document without renormalizing text, rebuilding pages, adding page labels, or recalculating offsets.
-- The current extraction handler does not persist the canonical response. When implementing PDF assistant persistence, store only the validated canonical document according to `src/instructions/pdf-assistant.md`.
+- Save the validated canonical response through `CanonicalDocumentRepository` before returning it. Persist only the canonical document; never persist the uploaded PDF bytes for the assistant flow.
 
 ## Processor client
 
@@ -80,6 +81,7 @@ web
   - `422 PDF_PASSWORD_PROTECTED`
   - `500 PDF_EXTRACTION_FAILED`
 - Convert network failures, timeouts, invalid JSON, and responses that violate the processor contract into `502 PDF_PROCESSOR_UNAVAILABLE`.
+- Return `503 PDF_DOCUMENT_STORAGE_UNAVAILABLE` when extraction succeeds but the canonical document cannot be saved.
 - Keep the unavailable message generic. Do not expose URLs, response bodies, stack traces, paths, or processor internals.
 
 ## Tests and completion
@@ -90,6 +92,7 @@ web
 
 ```bash
 pnpm --filter @proxus/server run test:pdf-processor
+pnpm --filter @proxus/server run test:pdf-assistant
 pnpm --filter @proxus/server run typecheck
 ```
 

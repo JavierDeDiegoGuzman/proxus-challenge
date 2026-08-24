@@ -11,6 +11,8 @@ packages/server/.data/
       <artifactId>.json
     attempts/
       <attemptId>.json
+  documents/
+    <contentHash>.json
   materials/
     pdfs/
       *.pdf
@@ -48,12 +50,25 @@ Attempts:
 
 Las correcciones viven dentro del attempt; no hay entidad `Review` separada.
 
+## Documentos canónicos
+
+Después de una extracción correcta, el backend guarda únicamente el `CanonicalDocument` validado en:
+
+```txt
+packages/server/.data/documents/<contentHash>.json
+```
+
+El navegador conserva `contentHash` como referencia y los endpoints del asistente cargan el texto y las páginas desde este repositorio. Los bytes originales del PDF subido no se copian a esta carpeta.
+
+`CanonicalDocumentRepository` ofrece solo `save` y `get`. El adapter de filesystem valida el JSON al leer y mantiene rutas y errores de storage fuera del dominio, de modo que un adapter PostgreSQL futuro no cambie los contratos HTTP ni las skills.
+
 ## Reset local
 
 Para limpiar datos generados, para el server y borra selectivamente:
 
 ```bash
 rm -rf packages/server/.data/artifacts
+rm -rf packages/server/.data/documents
 ```
 
 No borres `materials/pdfs` si quieres conservar PDFs de prueba.

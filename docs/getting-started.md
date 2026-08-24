@@ -1,6 +1,6 @@
 # Primeros pasos
 
-Esta guía deja listo el monorepo, el procesador de PDFs y el tutor conversacional.
+Esta guía deja listo el monorepo, el procesador de PDFs, el tutor conversacional y el asistente PDF.
 
 ## 1. Ubícate en el repositorio
 
@@ -18,7 +18,7 @@ Lectura recomendada:
 
 1. [`development.md`](./development.md): entorno y scripts.
 2. [`architecture.md`](./architecture.md): paquetes y dependencias.
-3. [`ai-agent.md`](./ai-agent.md): runtime actual del tutor.
+3. [`ai-agent.md`](./ai-agent.md): runtime actual del tutor y del asistente PDF.
 4. [`data.md`](./data.md): persistencia local.
 
 ## 2. Instala y configura
@@ -83,8 +83,9 @@ URLs:
 1. Crea un proyecto en la web.
 2. Sube un PDF textual de hasta 20 páginas y 50 MiB.
 3. Comprueba páginas, selección, highlights y notas.
-4. Prueba el chat visual y comprueba que sus respuestas dummy permanecen separadas por proyecto.
-5. Verifica el tutor del backend directamente:
+4. Selecciona entre 15 y 100 palabras y comprueba que `Summarize`, `Expand` y `Simplify` actualizan una nota progresivamente.
+5. Prueba el chat visual y comprueba que las respuestas aparecen progresivamente y permanecen separadas por proyecto.
+6. Verifica el tutor general del backend directamente:
 
    ```bash
    curl --no-buffer \
@@ -93,11 +94,11 @@ URLs:
      http://localhost:3000/api/tutor/chat/stream
    ```
 
-El tutor del backend responde con el historial enviado por el cliente. No tiene tools ni acceso directo al PDF, materiales o artifacts. El componente `Chat` todavía no consume ese endpoint.
+El tutor general responde con el historial enviado por el cliente y continúa sin tools ni acceso directo al PDF. El Chat visual usa el endpoint independiente `/api/chat`, que carga el documento canónico y puede buscar en la web cuando el PDF no es suficiente.
 
 ## 6. Datos locales opcionales
 
-Los materiales y artifacts del backend viven bajo `packages/server/.data`, que está ignorado por Git. Consulta [`data.md`](./data.md) antes de añadir fixtures o limpiar contenido.
+Los materiales, artifacts y documentos canónicos del backend viven bajo `packages/server/.data`, que está ignorado por Git. Consulta [`data.md`](./data.md) antes de añadir fixtures o limpiar contenido.
 
 No subas PDFs privados, exámenes no autorizados, datos de estudiantes ni otros contenidos sensibles.
 
@@ -108,7 +109,9 @@ Sigue [`testing.md`](./testing.md) o ejecuta:
 ```bash
 pnpm run typecheck
 pnpm --filter @proxus/web run build
+pnpm --filter @proxus/web run test:stream
 pnpm --filter @proxus/server run test:openrouter-agent
+pnpm --filter @proxus/server run test:pdf-assistant
 pnpm --filter @proxus/server run test:pdf-processor
 ```
 
