@@ -5,6 +5,7 @@ import { TutorChatService } from "../../domain/agents/academic-tutor/tutor-chat-
 import { ArtifactRepository, type Artifact } from "../../domain/artifacts/artifact.ts";
 import { MaterialRepository } from "../../domain/materials/material.ts";
 import { PdfProcessorClient } from "../../infra/documents/pdf-processor-client.ts";
+import { CanonicalDocumentRepository } from "../../domain/documents/canonical-document-repository.ts";
 
 export const TutorHttpHandlers = HttpApiBuilder.group(
   ProxusApi,
@@ -67,6 +68,7 @@ export const DocumentsHttpHandlers = HttpApiBuilder.group(
   Effect.fn(function* (handlers) {
     const fileSystem = yield* FileSystem.FileSystem;
     const pdfProcessor = yield* PdfProcessorClient;
+    const documents = yield* CanonicalDocumentRepository;
 
     return handlers.handle("extract", ({ payload }) =>
       fileSystem.readFile(payload.file.path).pipe(
@@ -79,7 +81,14 @@ export const DocumentsHttpHandlers = HttpApiBuilder.group(
           bytes,
           fileName: payload.file.name,
           contentType: payload.file.contentType
-        }))
+        })),
+        Effect.tap((document) => documents.save(document).pipe(
+          Effect.mapError(() => ({
+            code: "PDF_DOCUMENT_STORAGE_UNAVAILABLE" as const,
+            message: "The extracted PDF could not be stored.",
+            details: {}
+          }))
+        ))
       )
     );
   })

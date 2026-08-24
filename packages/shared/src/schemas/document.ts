@@ -59,6 +59,12 @@ export const PdfProcessorUnavailableError = Schema.Struct({
   ...DocumentExtractionErrorFields
 });
 
+export const PdfDocumentStorageUnavailableError = Schema.Struct({
+  code: Schema.Literal("PDF_DOCUMENT_STORAGE_UNAVAILABLE"),
+  ...DocumentExtractionErrorFields
+});
+export type PdfDocumentStorageUnavailableError = typeof PdfDocumentStorageUnavailableError.Type;
+
 export const ProcessorDocumentExtractionError = Schema.Union([
   InvalidPdfError,
   PdfTooLargeError,
@@ -71,6 +77,7 @@ export type ProcessorDocumentExtractionError = typeof ProcessorDocumentExtractio
 
 export const DocumentExtractionError = Schema.Union([
   ProcessorDocumentExtractionError,
-  PdfProcessorUnavailableError
+  PdfProcessorUnavailableError,
+  PdfDocumentStorageUnavailableError
 ]);
 export type DocumentExtractionError = typeof DocumentExtractionError.Type;

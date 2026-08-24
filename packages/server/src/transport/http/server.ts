@@ -8,6 +8,7 @@ import { TutorChatService, TutorChatServiceLive } from "../../domain/agents/acad
 import { FileArtifactRepository } from "../../infra/artifacts/file-artifact-repository.ts";
 import { OpenRouterAgentServiceLive } from "../../infra/agents/openrouter-agent-service.ts";
 import { PdfProcessorClientLive } from "../../infra/documents/pdf-processor-client.ts";
+import { FileCanonicalDocumentRepository } from "../../infra/documents/file-canonical-document-repository.ts";
 import { FileMaterialRepository } from "../../infra/materials/file-material-repository.ts";
 import { PopplerPdfService } from "../../infra/materials/poppler-pdf-service.ts";
 import { HttpHandlersLive } from "./handlers.ts";
@@ -56,6 +57,7 @@ const InfraLive = Layer.mergeAll(
     Layer.provide(PopplerPdfService.layer)
   ),
   FileArtifactRepository.layer(".data/artifacts"),
+  FileCanonicalDocumentRepository.layer(".data/documents"),
   PdfProcessorClientLive
 );
 

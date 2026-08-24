@@ -5,6 +5,7 @@ import {
   CanonicalDocument,
   InvalidPdfError,
   PdfExtractionFailedError,
+  PdfDocumentStorageUnavailableError,
   PdfNoSelectableTextError,
   PdfPageLimitExceededError,
   PdfPasswordProtectedError,
@@ -33,7 +34,8 @@ export class DocumentsApi extends HttpApiGroup.make("documents")
       PdfNoSelectableTextError.pipe(HttpApiSchema.status(422)),
       PdfPasswordProtectedError.pipe(HttpApiSchema.status(422)),
       PdfExtractionFailedError.pipe(HttpApiSchema.status(500)),
-      PdfProcessorUnavailableError.pipe(HttpApiSchema.status(502))
+      PdfProcessorUnavailableError.pipe(HttpApiSchema.status(502)),
+      PdfDocumentStorageUnavailableError.pipe(HttpApiSchema.status(503))
     ]
   }))
   .prefix("/documents")
