@@ -28,18 +28,19 @@ function canonicalDocument(pageCount = 4): CanonicalDocument {
   const separator = "\n\n";
   let offset = 0;
   const pages = texts.map((text, index) => {
+    const startOffset = offset;
     const page = {
       pageNumber: index + 1,
-      text,
-      startOffset: offset,
-      endOffset: offset + text.length
+      startOffset,
+      endOffset: startOffset + text.length,
+      blocks: [{ type: "paragraph" as const, startOffset, endOffset: startOffset + text.length }]
     };
     offset = page.endOffset + (index === texts.length - 1 ? 0 : separator.length);
     return page;
   });
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     contentHash: "b".repeat(64),
     pageCount: pages.length,
     offsetEncoding: "utf-16",
@@ -295,7 +296,10 @@ test("maps an LLM stream failure to safe public events", async () => {
 test("rejects a task selection below the word minimum", async () => {
   const document = canonicalDocument();
   const firstPage = document.pages[0]!;
-  const selection = firstPage.text.split(/\s+/u).slice(0, 14).join(" ");
+  const selection = document.text.slice(firstPage.startOffset, firstPage.endOffset)
+    .split(/\s+/u)
+    .slice(0, 14)
+    .join(" ");
   const { requests, service } = serviceWith(document);
 
   const error = await Effect.runPromise(Effect.flip(service.streamTask({

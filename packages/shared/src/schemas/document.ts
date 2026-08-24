@@ -1,15 +1,83 @@
 import { Schema } from "effect";
 
-export const CanonicalPage = Schema.Struct({
-  pageNumber: Schema.Int,
-  text: Schema.String,
+const CanonicalRangeFields = {
   startOffset: Schema.Int,
   endOffset: Schema.Int
+} as const;
+
+export const CanonicalHeadingBlock = Schema.Struct({
+  type: Schema.Literal("heading"),
+  level: Schema.Int,
+  ...CanonicalRangeFields
+});
+export type CanonicalHeadingBlock = typeof CanonicalHeadingBlock.Type;
+
+export const CanonicalParagraphBlock = Schema.Struct({
+  type: Schema.Literal("paragraph"),
+  ...CanonicalRangeFields
+});
+export type CanonicalParagraphBlock = typeof CanonicalParagraphBlock.Type;
+
+export const CanonicalListItemBlock = Schema.Struct({
+  type: Schema.Literal("listItem"),
+  depth: Schema.Int,
+  enumerated: Schema.Boolean,
+  marker: Schema.String,
+  ...CanonicalRangeFields
+});
+export type CanonicalListItemBlock = typeof CanonicalListItemBlock.Type;
+
+export const CanonicalCodeBlock = Schema.Struct({
+  type: Schema.Literal("code"),
+  language: Schema.NullOr(Schema.String),
+  ...CanonicalRangeFields
+});
+export type CanonicalCodeBlock = typeof CanonicalCodeBlock.Type;
+
+export const CanonicalFormulaBlock = Schema.Struct({
+  type: Schema.Literal("formula"),
+  ...CanonicalRangeFields
+});
+export type CanonicalFormulaBlock = typeof CanonicalFormulaBlock.Type;
+
+export const CanonicalTableCell = Schema.Struct({
+  row: Schema.Int,
+  column: Schema.Int,
+  rowSpan: Schema.Int,
+  columnSpan: Schema.Int,
+  header: Schema.Boolean,
+  ...CanonicalRangeFields
+});
+export type CanonicalTableCell = typeof CanonicalTableCell.Type;
+
+export const CanonicalTableBlock = Schema.Struct({
+  type: Schema.Literal("table"),
+  rowCount: Schema.Int,
+  columnCount: Schema.Int,
+  cells: Schema.Array(CanonicalTableCell),
+  ...CanonicalRangeFields
+});
+export type CanonicalTableBlock = typeof CanonicalTableBlock.Type;
+
+export const CanonicalBlock = Schema.Union([
+  CanonicalHeadingBlock,
+  CanonicalParagraphBlock,
+  CanonicalListItemBlock,
+  CanonicalCodeBlock,
+  CanonicalFormulaBlock,
+  CanonicalTableBlock
+]);
+export type CanonicalBlock = typeof CanonicalBlock.Type;
+
+export const CanonicalPage = Schema.Struct({
+  pageNumber: Schema.Int,
+  blocks: Schema.Array(CanonicalBlock),
+  ...CanonicalRangeFields
 });
 export type CanonicalPage = typeof CanonicalPage.Type;
 
 export const CanonicalDocument = Schema.Struct({
-  schemaVersion: Schema.Literal(1),
+  schemaVersion: Schema.Literal(2),
   contentHash: Schema.String,
   pageCount: Schema.Int,
   offsetEncoding: Schema.Literal("utf-16"),

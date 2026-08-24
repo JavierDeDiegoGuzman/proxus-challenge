@@ -31,12 +31,13 @@ function renderPrompt(
 
 /** Builds the tool-free summarize request with a precomputed maximum output word count. */
 export function summarizeSkill(
+  document: CanonicalDocument,
   context: PdfSelectionContext
 ): Effect.Effect<AgentRequest, PdfPromptRenderError> {
   const maximumSummaryWords = Math.floor(context.selectionWordCount / 2);
   return renderPrompt("./summarize", {
     selection: context.selection,
-    pdfContext: formatPdfPages(context.contextPages),
+    pdfContext: formatPdfPages(document, context.contextPages),
     maximumSummaryWords
   }).pipe(Effect.map((instructions) => ({
     input: "Summarize the selected PDF passage.",
@@ -46,11 +47,12 @@ export function summarizeSkill(
 
 /** Builds the tool-free simplify request with only the deterministic local page context. */
 export function simplifySkill(
+  document: CanonicalDocument,
   context: PdfSelectionContext
 ): Effect.Effect<AgentRequest, PdfPromptRenderError> {
   return renderPrompt("./simplify", {
     selection: context.selection,
-    pdfContext: formatPdfPages(context.contextPages)
+    pdfContext: formatPdfPages(document, context.contextPages)
   }).pipe(Effect.map((instructions) => ({
     input: "Simplify the selected PDF passage.",
     instructions
@@ -64,7 +66,7 @@ export function expandSkill(
 ): Effect.Effect<AgentRequest, PdfPromptRenderError> {
   return renderPrompt("./expand", {
     selection: context.selection,
-    pdfDocument: formatPdfPages(document.pages)
+    pdfDocument: formatPdfPages(document, document.pages)
   }).pipe(Effect.map((instructions) => ({
     input: "Expand the selected PDF passage.",
     instructions,
@@ -79,7 +81,7 @@ export function chatSkill(
   input: string
 ): Effect.Effect<AgentRequest, PdfPromptRenderError> {
   return renderPrompt("./chat", {
-    pdfDocument: formatPdfPages(document.pages)
+    pdfDocument: formatPdfPages(document, document.pages)
   }).pipe(Effect.map((instructions) => ({
     input,
     messages,

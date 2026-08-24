@@ -13,8 +13,31 @@ from docling.datamodel.base_models import DocumentStream, InputFormat
 from docling.datamodel.document import ConversionResult
 from docling.datamodel.pipeline_options import PdfPipelineOptions
 from docling.document_converter import ConversionStatus, DocumentConverter, PdfFormatOption
+from docling_core.types.doc import (
+    CodeItem,
+    DoclingDocument,
+    FormulaItem,
+    ListGroup,
+    ListItem,
+    NodeItem,
+    SectionHeaderItem,
+    TableItem,
+    TextItem,
+    TitleItem,
+)
 
-from .models import CanonicalDocument, CanonicalPage
+from .models import (
+    CanonicalBlock,
+    CanonicalCodeBlock,
+    CanonicalDocument,
+    CanonicalFormulaBlock,
+    CanonicalHeadingBlock,
+    CanonicalListItemBlock,
+    CanonicalPage,
+    CanonicalParagraphBlock,
+    CanonicalTableBlock,
+    CanonicalTableCell,
+)
 
 MiB = 1024 * 1024
 PAGE_SEPARATOR = "\n\n"
@@ -57,11 +80,12 @@ def create_document_converter() -> DocumentConverter:
     )
 
 
-def normalize_page_text(value: str) -> str:
-    """Normalize layout-neutral text differences without semantic rewriting."""
+def normalize_text(value: str, *, preserve_leading_space: bool = False) -> str:
+    """Normalize layout-neutral differences while optionally retaining code indentation."""
     normalized = unicodedata.normalize("NFC", value)
     normalized = normalized.replace("\r\n", "\n").replace("\r", "\n").replace("\u00a0", " ")
-    return "\n".join(line.rstrip() for line in normalized.split("\n")).strip()
+    normalized = "\n".join(line.rstrip() for line in normalized.split("\n"))
+    return normalized.strip("\n") if preserve_leading_space else normalized.strip()
 
 
 def utf16_length(value: str) -> int:
@@ -69,27 +93,201 @@ def utf16_length(value: str) -> int:
     return len(value.encode("utf-16-le")) // 2
 
 
-def build_canonical_document(page_texts: list[str], content_hash: str) -> CanonicalDocument:
-    """Build the sole full-document representation from normalized per-page text."""
-    pages: list[CanonicalPage] = []
-    next_offset = 0
+class _CanonicalTextBuilder:
+    """Append canonical content while tracking JavaScript-compatible offsets."""
 
-    for page_number, raw_text in enumerate(page_texts, start=1):
-        text = normalize_page_text(raw_text)
-        end_offset = next_offset + utf16_length(text)
+    def __init__(self) -> None:
+        """Create an empty canonical text buffer."""
+        self.parts: list[str] = []
+        self.offset = 0
+
+    def append(self, value: str) -> tuple[int, int]:
+        """Append one exact value and return its inclusive/exclusive UTF-16 range."""
+        start_offset = self.offset
+        self.parts.append(value)
+        self.offset += utf16_length(value)
+        return start_offset, self.offset
+
+    def build(self) -> str:
+        """Join every appended value without further normalization."""
+        return "".join(self.parts)
+
+
+def _list_depth(item: ListItem, document: DoclingDocument) -> int:
+    """Count nested Docling list groups without treating unrelated hierarchy as indentation."""
+    group_count = 0
+    parent_ref = item.parent
+    while parent_ref is not None:
+        parent = parent_ref.resolve(document)
+        if isinstance(parent, ListGroup):
+            group_count += 1
+        parent_ref = parent.parent
+    return max(0, group_count - 1)
+
+
+def _has_table_parent(item: NodeItem, document: DoclingDocument) -> bool:
+    """Detect rich table children whose text is already represented by their owning cell."""
+    parent_ref = item.parent
+    while parent_ref is not None:
+        parent = parent_ref.resolve(document)
+        if isinstance(parent, TableItem):
+            return True
+        parent_ref = parent.parent
+    return False
+
+
+def _block_separator(previous: CanonicalBlock | None, item: NodeItem) -> str:
+    """Return the approved separator before one new canonical block."""
+    if previous is None:
+        return ""
+    if isinstance(previous, CanonicalListItemBlock) and isinstance(item, ListItem):
+        return "\n"
+    return "\n\n"
+
+
+def _append_table_block(
+    builder: _CanonicalTextBuilder,
+    item: TableItem,
+    separator: str,
+) -> CanonicalTableBlock | None:
+    """Append one table once, preserving only origin cells and their spans."""
+    normalized_cells = {
+        (cell.start_row_offset_idx, cell.start_col_offset_idx): (cell, normalize_text(cell.text))
+        for cell in item.data.table_cells
+    }
+    if (
+        item.data.num_rows <= 0
+        or item.data.num_cols <= 0
+        or not any(text for _, text in normalized_cells.values())
+    ):
+        return None
+
+    builder.append(separator)
+    table_start = builder.offset
+    cells: list[CanonicalTableCell] = []
+
+    for row in range(item.data.num_rows):
+        if row > 0:
+            builder.append("\n")
+        for column in range(item.data.num_cols):
+            if column > 0:
+                builder.append("\t")
+            origin = normalized_cells.get((row, column))
+            if origin is None:
+                continue
+            cell, text = origin
+            start_offset, end_offset = builder.append(text)
+            cells.append(
+                CanonicalTableCell(
+                    row=row,
+                    column=column,
+                    row_span=max(1, cell.end_row_offset_idx - cell.start_row_offset_idx),
+                    column_span=max(1, cell.end_col_offset_idx - cell.start_col_offset_idx),
+                    header=cell.column_header or cell.row_header or cell.row_section,
+                    start_offset=start_offset,
+                    end_offset=end_offset,
+                )
+            )
+
+    return CanonicalTableBlock(
+        start_offset=table_start,
+        end_offset=builder.offset,
+        row_count=item.data.num_rows,
+        column_count=item.data.num_cols,
+        cells=cells,
+    )
+
+
+def _append_block(
+    builder: _CanonicalTextBuilder,
+    item: NodeItem,
+    document: DoclingDocument,
+    previous: CanonicalBlock | None,
+) -> CanonicalBlock | None:
+    """Map one supported Docling item to an application block and canonical text range."""
+    separator = _block_separator(previous, item)
+    if isinstance(item, TableItem):
+        return _append_table_block(builder, item, separator)
+    if not isinstance(item, TextItem):
+        return None
+
+    text = normalize_text(item.text, preserve_leading_space=isinstance(item, CodeItem))
+    if not text:
+        return None
+
+    marker = ""
+    if isinstance(item, ListItem):
+        marker = normalize_text(item.marker) or ("1." if item.enumerated else "-")
+        text = f"{marker} {text}"
+
+    builder.append(separator)
+    start_offset, end_offset = builder.append(text)
+
+    if isinstance(item, TitleItem):
+        return CanonicalHeadingBlock(start_offset=start_offset, end_offset=end_offset, level=1)
+    if isinstance(item, SectionHeaderItem):
+        return CanonicalHeadingBlock(
+            start_offset=start_offset,
+            end_offset=end_offset,
+            level=min(max(item.level, 1), 6),
+        )
+    if isinstance(item, ListItem):
+        return CanonicalListItemBlock(
+            start_offset=start_offset,
+            end_offset=end_offset,
+            depth=_list_depth(item, document),
+            enumerated=item.enumerated,
+            marker=marker,
+        )
+    if isinstance(item, CodeItem):
+        language = item.code_language.value
+        return CanonicalCodeBlock(
+            start_offset=start_offset,
+            end_offset=end_offset,
+            language=None if language == "unknown" else language,
+        )
+    if isinstance(item, FormulaItem):
+        return CanonicalFormulaBlock(start_offset=start_offset, end_offset=end_offset)
+    return CanonicalParagraphBlock(start_offset=start_offset, end_offset=end_offset)
+
+
+def build_canonical_document(
+    document: DoclingDocument,
+    page_count: int,
+    content_hash: str,
+) -> CanonicalDocument:
+    """Build canonical text and structured ranges together from Docling reading order."""
+    builder = _CanonicalTextBuilder()
+    pages: list[CanonicalPage] = []
+    seen_items: set[str] = set()
+
+    for page_number in range(1, page_count + 1):
+        page_start = builder.offset
+        blocks: list[CanonicalBlock] = []
+        for item, _level in document.iterate_items(page_no=page_number):
+            if item.self_ref in seen_items:
+                continue
+            seen_items.add(item.self_ref)
+            if _has_table_parent(item, document):
+                continue
+
+            block = _append_block(builder, item, document, blocks[-1] if blocks else None)
+            if block is not None:
+                blocks.append(block)
+
         pages.append(
             CanonicalPage(
                 page_number=page_number,
-                text=text,
-                start_offset=next_offset,
-                end_offset=end_offset,
+                start_offset=page_start,
+                end_offset=builder.offset,
+                blocks=blocks,
             )
         )
-        # Public offsets include the separator because JavaScript indexes the composed text.
-        next_offset = end_offset + utf16_length(PAGE_SEPARATOR)
+        if page_number < page_count:
+            # Page separators occupy canonical offsets but never belong to selectable blocks.
+            builder.append(PAGE_SEPARATOR)
 
-    document_text = PAGE_SEPARATOR.join(page.text for page in pages)
-    if not any(page.text for page in pages):
+    if not any(page.blocks for page in pages):
         raise DocumentProcessingError(
             "PDF_NO_SELECTABLE_TEXT",
             "The PDF contains no selectable text.",
@@ -98,7 +296,7 @@ def build_canonical_document(page_texts: list[str], content_hash: str) -> Canoni
     return CanonicalDocument(
         content_hash=content_hash,
         page_count=len(pages),
-        text=document_text,
+        text=builder.build(),
         pages=pages,
     )
 
@@ -149,12 +347,9 @@ class DocumentProcessor:
             ) from error
 
         self._raise_for_failed_conversion(result)
-        page_texts = [
-            result.document.export_to_text(page_no=page_number)
-            for page_number in range(1, result.input.page_count + 1)
-        ]
         return build_canonical_document(
-            page_texts,
+            result.document,
+            result.input.page_count,
             hashlib.sha256(pdf_bytes).hexdigest(),
         )
 

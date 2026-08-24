@@ -1,6 +1,6 @@
-"""Typed HTTP contracts for canonical PDF extraction."""
+"""Typed HTTP contracts for canonical structured PDF extraction."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
@@ -18,19 +18,89 @@ class HealthResponse(ApiModel):
     status: Literal["ok"] = "ok"
 
 
-class CanonicalPage(ApiModel):
-    """Represent one PDF page with JavaScript-compatible document offsets."""
+class CanonicalRange(ApiModel):
+    """Locate one canonical structure inside the full UTF-16 document text."""
 
-    page_number: int
-    text: str
     start_offset: int
     end_offset: int
+
+
+class CanonicalHeadingBlock(CanonicalRange):
+    """Represent a bounded semantic heading."""
+
+    type: Literal["heading"] = "heading"
+    level: int
+
+
+class CanonicalParagraphBlock(CanonicalRange):
+    """Represent ordinary selectable document text."""
+
+    type: Literal["paragraph"] = "paragraph"
+
+
+class CanonicalListItemBlock(CanonicalRange):
+    """Represent one list item including its canonical marker."""
+
+    type: Literal["listItem"] = "listItem"
+    depth: int
+    enumerated: bool
+    marker: str
+
+
+class CanonicalCodeBlock(CanonicalRange):
+    """Represent preformatted source code and its optional language."""
+
+    type: Literal["code"] = "code"
+    language: str | None = None
+
+
+class CanonicalFormulaBlock(CanonicalRange):
+    """Represent a textual mathematical formula."""
+
+    type: Literal["formula"] = "formula"
+
+
+class CanonicalTableCell(CanonicalRange):
+    """Represent one table-cell origin without duplicating spanning content."""
+
+    row: int
+    column: int
+    row_span: int
+    column_span: int
+    header: bool
+
+
+class CanonicalTableBlock(CanonicalRange):
+    """Represent a structured table with canonical cell ranges."""
+
+    type: Literal["table"] = "table"
+    row_count: int
+    column_count: int
+    cells: list[CanonicalTableCell]
+
+
+CanonicalBlock = Annotated[
+    CanonicalHeadingBlock
+    | CanonicalParagraphBlock
+    | CanonicalListItemBlock
+    | CanonicalCodeBlock
+    | CanonicalFormulaBlock
+    | CanonicalTableBlock,
+    Field(discriminator="type"),
+]
+
+
+class CanonicalPage(CanonicalRange):
+    """Represent one PDF page and its application-owned structured blocks."""
+
+    page_number: int
+    blocks: list[CanonicalBlock]
 
 
 class CanonicalDocument(ApiModel):
     """Represent the stable, application-owned result of PDF extraction."""
 
-    schema_version: Literal[1] = 1
+    schema_version: Literal[2] = 2
     content_hash: str
     page_count: int
     offset_encoding: Literal["utf-16"] = "utf-16"

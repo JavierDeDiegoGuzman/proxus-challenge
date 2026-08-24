@@ -4,7 +4,7 @@ import { Effect } from "effect";
 import { makePdfProcessorClient } from "./pdf-processor-client.ts";
 
 const canonicalDocument = {
-  schemaVersion: 1 as const,
+  schemaVersion: 2 as const,
   contentHash: "a".repeat(64),
   pageCount: 1,
   offsetEncoding: "utf-16" as const,
@@ -12,9 +12,9 @@ const canonicalDocument = {
   text: "Hello PDF",
   pages: [{
     pageNumber: 1,
-    text: "Hello PDF",
     startOffset: 0,
-    endOffset: 9
+    endOffset: 9,
+    blocks: [{ type: "paragraph" as const, startOffset: 0, endOffset: 9 }]
   }]
 };
 

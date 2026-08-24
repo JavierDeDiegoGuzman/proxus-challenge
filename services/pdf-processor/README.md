@@ -38,10 +38,11 @@ Follow these steps to install, run, verify, and deploy the service.
      http://127.0.0.1:8000/v1/documents/extract
    ```
 
-   The response contains canonical text composed from normalized page text, a SHA-256 hash of
-   the uploaded bytes, and inclusive/exclusive page offsets measured in UTF-16 code units. PDFs
-   over 20 pages or 50 MiB, invalid/password-protected PDFs, and documents without selectable
-   text return stable machine-readable error codes. OCR is intentionally disabled.
+   The response contains one canonical text plus page-owned headings, paragraphs, list items,
+   tables, code, and formulas whose ranges use inclusive/exclusive UTF-16 offsets. It also contains
+   a SHA-256 hash of the uploaded bytes. PDFs over 20 pages or 50 MiB,
+   invalid/password-protected PDFs, and documents without selectable text return stable
+   machine-readable error codes. OCR is intentionally disabled.
 
 6. Run the required checks:
 

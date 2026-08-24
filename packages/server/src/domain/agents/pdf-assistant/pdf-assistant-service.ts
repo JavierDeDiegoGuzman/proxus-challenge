@@ -78,9 +78,9 @@ export function makePdfAssistantService(options: {
 
     switch (request.task) {
       case "summarize":
-        return yield* summarizeSkill(context);
+        return yield* summarizeSkill(document, context);
       case "simplify":
-        return yield* simplifySkill(context);
+        return yield* simplifySkill(document, context);
       case "expand":
         return yield* expandSkill(document, context);
     }

@@ -25,11 +25,19 @@ export function countPdfWords(text: string): number {
   return trimmed.length === 0 ? 0 : trimmed.split(/\s+/u).length;
 }
 
-/** Formats canonical pages for a prompt while retaining their exact text and canonical ordering. */
-export function formatPdfPages(pages: readonly CanonicalPage[]): string {
+/**
+ * Formats canonical page ranges for a prompt without recreating persistent page-text copies.
+ *
+ * @param document - Authoritative canonical document text and page metadata.
+ * @param pages - Ordered page ranges to include in the prompt.
+ */
+export function formatPdfPages(
+  document: CanonicalDocument,
+  pages: readonly CanonicalPage[]
+): string {
   return pages.map((page) => [
     `<<<PDF PAGE ${page.pageNumber}>>>`,
-    page.text,
+    document.text.slice(page.startOffset, page.endOffset),
     `<<<END PDF PAGE ${page.pageNumber}>>>`
   ].join("\n")).join("\n\n");
 }

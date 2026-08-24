@@ -8,15 +8,25 @@ import { Effect } from "effect";
 import { makeFileCanonicalDocumentRepository } from "./file-canonical-document-repository.ts";
 
 const canonicalDocument = {
-  schemaVersion: 1 as const,
+  schemaVersion: 2 as const,
   contentHash: "a".repeat(64),
   pageCount: 2,
   offsetEncoding: "utf-16" as const,
   pageSeparator: "\n\n" as const,
   text: "First page text.\n\nSecond page text.",
   pages: [
-    { pageNumber: 1, text: "First page text.", startOffset: 0, endOffset: 16 },
-    { pageNumber: 2, text: "Second page text.", startOffset: 18, endOffset: 35 }
+    {
+      pageNumber: 1,
+      startOffset: 0,
+      endOffset: 16,
+      blocks: [{ type: "paragraph" as const, startOffset: 0, endOffset: 16 }]
+    },
+    {
+      pageNumber: 2,
+      startOffset: 18,
+      endOffset: 35,
+      blocks: [{ type: "paragraph" as const, startOffset: 18, endOffset: 35 }]
+    }
   ]
 };
 
