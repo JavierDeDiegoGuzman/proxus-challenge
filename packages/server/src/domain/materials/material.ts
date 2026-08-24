@@ -8,6 +8,12 @@ export interface PdfMaterial {
   readonly uploadedAt: string;
 }
 
+export interface UploadPdfMaterialInput {
+  readonly fileName: string;
+  readonly mediaType: "application/pdf";
+  readonly contentBase64: string;
+}
+
 export interface PageImage {
   readonly page: number;
   readonly mediaType: "image/png";
@@ -36,11 +42,15 @@ export class MaterialRepositoryError extends Data.TaggedError("MaterialRepositor
 export interface MaterialRepository {
   readonly list: () => Effect.Effect<readonly PdfMaterial[], MaterialRepositoryError>;
   readonly get: (id: string) => Effect.Effect<PdfMaterial, MaterialNotFound | MaterialRepositoryError>;
+  readonly upload: (request: UploadPdfMaterialInput) => Effect.Effect<PdfMaterial, InvalidMaterialInput | MaterialRepositoryError>;
   readonly renderPages: (
     id: string,
     pages: readonly number[]
   ) => Effect.Effect<MaterialPageImages, MaterialNotFound | MaterialRepositoryError>;
 }
+export class InvalidMaterialInput extends Data.TaggedError("InvalidMaterialFile")<{
+  readonly reason: string;
+}> {}
 
 export const MaterialRepository = Context.Service<MaterialRepository>(
   "@proxus/server/materials/MaterialRepository"

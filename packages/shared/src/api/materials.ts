@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup } from "effect/unstable/httpapi";
-import { MaterialListResponse, PdfMaterial } from "../schemas/material.ts";
+import { MaterialListResponse, PdfMaterial,UploadPdfMaterialRequest } from "../schemas/material.ts";
+
 
 export class MaterialsApi extends HttpApiGroup.make("materials")
   .add(
@@ -12,7 +13,12 @@ export class MaterialsApi extends HttpApiGroup.make("materials")
         id: Schema.String
       },
       success: PdfMaterial
+    }),
+    HttpApiEndpoint.post("upload", "/", {
+      payload: UploadPdfMaterialRequest,
+      success: PdfMaterial
     })
+    
   )
   .prefix("/materials")
 {}
