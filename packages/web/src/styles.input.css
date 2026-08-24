@@ -529,6 +529,13 @@
     color: #33404c;
     font-size: 0.79rem;
     line-height: 1.55;
+    white-space: pre-wrap;
+  }
+
+  .chat-message.is-error p {
+    border: 1px solid #dfb7b7;
+    background: #f8e9e9;
+    color: #7c3030;
   }
 
   .chat-message.user p {
@@ -979,6 +986,10 @@
     border-color: #7fa8a5;
   }
 
+  .note-card.is-error {
+    border-color: #dfb7b7;
+  }
+
   .note-card header {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -1057,11 +1068,25 @@
     line-height: 1.5;
   }
 
-  .note-body > p {
+  .note-body > p,
+  .generated-note-content > p {
     margin: 0.6rem 0 0;
     color: #3f4e5a;
     font-size: 0.76rem;
     line-height: 1.55;
+    white-space: pre-wrap;
+  }
+
+  .note-card.is-error .generated-note-content > p {
+    color: #8a3030;
+  }
+
+  .generation-status {
+    display: inline-block;
+    margin-top: 0.55rem;
+    color: #2f6f73;
+    font-size: 0.66rem;
+    font-weight: 700;
   }
 
   .manual-note-input {

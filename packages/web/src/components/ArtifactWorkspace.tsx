@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 import { useAtomSet } from "@effect/atom-react";
+import type { PdfTask } from "@proxus/shared";
 import {
   Fragment,
   useEffect,
@@ -17,10 +18,13 @@ import type {
   TextHighlight,
   WorkspaceNote
 } from "../App.tsx";
+import { StreamRequestError } from "../api-client/stream-ndjson.ts";
 import { extractDocumentAction } from "../domain/documents/atoms.ts";
+import { streamPdfTask } from "../domain/pdf-assistant/stream.ts";
 
 interface ArtifactWorkspaceProps {
   readonly project: PdfProject | undefined;
+  readonly notesOpen: boolean;
   readonly onCreateProject: () => void;
   readonly onOpenNotes: (noteIds: readonly string[]) => void;
   readonly onPdfUploaded: () => void;
@@ -84,10 +88,16 @@ const HIGHLIGHT_COLORS: ReadonlyArray<{ readonly name: HighlightColor; readonly 
 const MAX_PDF_PAGES = 20;
 const MIN_SELECTION_WORDS = 15;
 const MAX_SELECTION_WORDS = 100;
+const TASK_BY_ACTION: Record<Exclude<NoteAction, "Manual note">, PdfTask> = {
+  Summarize: "summarize",
+  Expand: "expand",
+  Simplify: "simplify"
+};
 
 /** Displays the PDF upload or reader state and coordinates selections, highlights, notes, and movable tools. */
 export function ArtifactWorkspace({
   project,
+  notesOpen,
   onCreateProject,
   onOpenNotes,
   onPdfUploaded,
@@ -108,6 +118,7 @@ export function ArtifactWorkspace({
   const selectedPassageRef = useRef<SelectedPassage | undefined>(undefined);
   const preserveSelectionRef = useRef(false);
   const toolbarDragRef = useRef<ToolbarDragState | null>(null);
+  const generationControllersRef = useRef(new Map<string, AbortController>());
 
   useEffect(() => {
     selectedPassageRef.current = undefined;
@@ -115,6 +126,34 @@ export function ArtifactWorkspace({
     setSelectionError(undefined);
     setUploadError(undefined);
   }, [project?.id]);
+
+  useEffect(() => () => {
+    // Project switches and unmounting cancel note generations whose UI is no longer active.
+    for (const controller of generationControllersRef.current.values()) {
+      controller.abort();
+    }
+    generationControllersRef.current.clear();
+  }, [project?.id]);
+
+  useEffect(() => {
+    const noteIds = new Set(project?.notes.map((note) => note.id) ?? []);
+    // Deleting a note must also stop its provider stream instead of paying for discarded output.
+    for (const [noteId, controller] of generationControllersRef.current) {
+      if (!noteIds.has(noteId)) {
+        controller.abort();
+        generationControllersRef.current.delete(noteId);
+      }
+    }
+  }, [project?.notes]);
+
+  useEffect(() => {
+    if (!notesOpen) {
+      // A hidden Notes panel has no incremental consumer, so cancel every active note stream.
+      for (const controller of generationControllersRef.current.values()) {
+        controller.abort();
+      }
+    }
+  }, [notesOpen]);
 
   /**
    * Validates and extracts the first chosen PDF, then replaces the project data and reveals the study panels.
@@ -144,10 +183,12 @@ export function ArtifactWorkspace({
         title: file.name.replace(/\.pdf$/iu, ""),
         fileName: file.name,
         pageCount: extracted.pageCount,
+        contentHash: extracted.contentHash,
         pages: extracted.pages,
         text: extracted.text,
         highlights: [],
-        notes: []
+        notes: [],
+        messages: []
       }));
       onPdfUploaded();
     } catch (cause) {
@@ -406,32 +447,40 @@ export function ArtifactWorkspace({
   };
 
   /**
-   * Creates a note and links it to the highlight for the captured passage.
+   * Creates a note, links its highlight, and streams generated content for AI actions.
    *
-   * @param action - Transformation used to produce the temporary note content.
+   * @param action - Manual or AI transformation selected for the captured passage.
    */
-  const createNote = (action: NoteAction) => {
+  const createNote = async (action: NoteAction) => {
     if (project === undefined || selectedPassage === undefined) {
       return;
     }
+    if (action !== "Manual note" && project.contentHash === undefined) {
+      setSelectionError("The PDF reference is unavailable. Upload the document again.");
+      return;
+    }
 
+    const projectId = project.id;
+    const contentHash = project.contentHash;
+    const passage = selectedPassage;
     const note: WorkspaceNote = {
       id: crypto.randomUUID(),
       action,
       title: action,
-      quote: selectedPassage.text,
-      content: action === "Manual note" ? "" : dummyActionResult(action, selectedPassage.text)
+      quote: passage.text,
+      content: "",
+      status: action === "Manual note" ? "complete" : "generating"
     };
-    onUpdateProject(project.id, (current) => {
+    onUpdateProject(projectId, (current) => {
       // Reuse the automatic highlight so the note and its selected range share one lifecycle.
       const matchingHighlight = current.highlights.find((highlight) =>
-        highlight.start === selectedPassage.start && highlight.end === selectedPassage.end
+        highlight.start === passage.start && highlight.end === passage.end
       );
       const highlights = matchingHighlight === undefined
         ? [...current.highlights, {
             id: crypto.randomUUID(),
-            start: selectedPassage.start,
-            end: selectedPassage.end,
+            start: passage.start,
+            end: passage.end,
             color: "yellow" as const,
             noteIds: [note.id]
           }]
@@ -444,6 +493,74 @@ export function ArtifactWorkspace({
     onOpenNotes([note.id]);
     storeSelectedPassage(undefined);
     window.getSelection()?.removeAllRanges();
+
+    if (action === "Manual note" || contentHash === undefined) {
+      return;
+    }
+
+    /** Replaces one generated note snapshot without disturbing its title, quote, or highlight. */
+    const updateGeneratedNote = (
+      update: (current: WorkspaceNote) => WorkspaceNote
+    ) => {
+      onUpdateProject(projectId, (current) => ({
+        ...current,
+        notes: current.notes.map((currentNote) =>
+          currentNote.id === note.id ? update(currentNote) : currentNote
+        )
+      }));
+    };
+
+    const controller = new AbortController();
+    generationControllersRef.current.set(note.id, controller);
+    let completed = false;
+
+    try {
+      for await (const event of streamPdfTask({
+        contentHash,
+        startOffset: passage.start,
+        endOffset: passage.end,
+        task: TASK_BY_ACTION[action]
+      }, controller.signal)) {
+        if (event.type === "output") {
+          updateGeneratedNote((current) => ({
+            ...current,
+            content: event.output,
+            status: "generating"
+          }));
+        } else if (event.type === "error") {
+          updateGeneratedNote((current) => ({
+            ...current,
+            content: event.message,
+            status: "error"
+          }));
+        } else {
+          completed = true;
+          updateGeneratedNote((current) => ({
+            ...current,
+            status: current.status === "error" ? "error" : "complete"
+          }));
+        }
+      }
+
+      if (!completed) {
+        updateGeneratedNote((current) => ({
+          ...current,
+          content: "The note generation ended unexpectedly. Please try again.",
+          status: "error"
+        }));
+      }
+    } catch (cause) {
+      const message = controller.signal.aborted
+        ? "Generation cancelled."
+        : cause instanceof StreamRequestError
+          ? cause.message
+          : "The AI assistant is unavailable. Please try again.";
+      updateGeneratedNote((current) => ({ ...current, content: message, status: "error" }));
+    } finally {
+      if (generationControllersRef.current.get(note.id) === controller) {
+        generationControllersRef.current.delete(note.id);
+      }
+    }
   };
 
   if (project === undefined) {
@@ -560,7 +677,7 @@ export function ArtifactWorkspace({
                         key={action}
                         type="button"
                         onPointerDown={(event) => event.preventDefault()}
-                        onClick={() => createNote(action)}
+                        onClick={() => void createNote(action)}
                       >
                         {action}
                       </button>
@@ -682,7 +799,12 @@ export function NotesPanel({
               };
 
               return (
-                <article className={`note-card ${revealedNoteIds.includes(note.id) ? "is-revealed" : ""}`} id={`note-${note.id}`} key={note.id}>
+                <article
+                  className={`note-card ${revealedNoteIds.includes(note.id) ? "is-revealed" : ""} ${note.status === "error" ? "is-error" : ""}`}
+                  id={`note-${note.id}`}
+                  key={note.id}
+                  aria-busy={note.status === "generating"}
+                >
                   <header>
                     <span className="note-number">{String(index + 1).padStart(2, "0")}</span>
                     <input
@@ -718,7 +840,14 @@ export function NotesPanel({
                               onChange={(event) => onUpdateNoteContent(note.id, event.currentTarget.value)}
                             />
                           )
-                        : <p>{note.content}</p>}
+                        : (
+                            <div className="generated-note-content" aria-live="polite">
+                              <p>{note.content || (note.status === "generating" ? "Generating…" : "")}</p>
+                              {note.status === "generating" && note.content.length > 0 && (
+                                <span className="generation-status" role="status">Generating…</span>
+                              )}
+                            </div>
+                          )}
                     </div>
                   )}
                 </article>
@@ -815,20 +944,6 @@ function buildTextSegments(
       noteIds: [...new Set(activeHighlights.flatMap((highlight) => highlight.noteIds))]
     };
   });
-}
-
-/** Produces temporary copy for generated note actions until backend generation is connected. */
-function dummyActionResult(action: Exclude<NoteAction, "Manual note">, passage: string): string {
-  const preview = passage.length > 150 ? `${passage.slice(0, 147)}…` : passage;
-
-  switch (action) {
-    case "Summarize":
-      return `In short: ${preview}`;
-    case "Expand":
-      return `A fuller explanation would connect this idea to its context, causes, and practical implications: ${preview}`;
-    case "Simplify":
-      return `Put simply, the passage says: ${preview}`;
-  }
 }
 
 /** Renders the trash icon for note deletion. */

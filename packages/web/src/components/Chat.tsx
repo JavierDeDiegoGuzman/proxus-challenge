@@ -1,38 +1,137 @@
-import { useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import type { PdfProject } from "../App.tsx";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import type { PdfProject, WorkspaceChatMessage } from "../App.tsx";
+import { StreamRequestError } from "../api-client/stream-ndjson.ts";
+import { streamPdfChat } from "../domain/pdf-assistant/stream.ts";
 
 interface ChatProps {
   readonly project: PdfProject | undefined;
   readonly onClose: () => void;
+  readonly onUpdateProject: (projectId: string, update: (project: PdfProject) => PdfProject) => void;
 }
 
-interface ChatMessage {
-  readonly id: string;
-  readonly role: "assistant" | "user";
-  readonly content: string;
-}
-
-/** Provides a lightweight, project-scoped chat using temporary demo responses. */
-export function Chat({ project, onClose }: ChatProps) {
+/** Provides a project-scoped PDF chat whose assistant response updates from NDJSON snapshots. */
+export function Chat({ project, onClose, onUpdateProject }: ChatProps) {
   const [input, setInput] = useState("");
-  const [messagesByProject, setMessagesByProject] = useState<Record<string, readonly ChatMessage[]>>({});
-  const projectKey = project?.id ?? "no-project";
-  const messages = messagesByProject[projectKey] ?? initialMessages(project);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const controllerRef = useRef<AbortController | null>(null);
+  const messages = project?.messages ?? [];
+  const visibleMessages = messages.length === 0 ? initialMessages(project) : messages;
 
-  /** Adds the user's question and a deterministic placeholder tutor response. */
-  const submit = () => {
+  useEffect(() => {
+    setInput("");
+    setIsStreaming(false);
+    return () => {
+      // Project switches and panel closure must cancel provider work that no longer has a consumer.
+      controllerRef.current?.abort();
+    };
+  }, [project?.id]);
+
+  /** Replaces one streamed assistant message without disturbing other project state. */
+  const updateAssistantMessage = (
+    projectId: string,
+    messageId: string,
+    update: (message: WorkspaceChatMessage) => WorkspaceChatMessage
+  ) => {
+    onUpdateProject(projectId, (current) => ({
+      ...current,
+      messages: current.messages.map((message) =>
+        message.id === messageId ? update(message) : message
+      )
+    }));
+  };
+
+  /** Sends one chat turn and replaces its assistant placeholder with cumulative stream snapshots. */
+  const submit = async () => {
     const question = input.trim();
-    if (question.length === 0 || project === undefined) {
+    if (
+      question.length === 0
+      || project === undefined
+      || project.contentHash === undefined
+      || isStreaming
+    ) {
       return;
     }
 
-    const nextMessages: readonly ChatMessage[] = [
-      ...messages,
-      { id: crypto.randomUUID(), role: "user", content: question },
-      { id: crypto.randomUUID(), role: "assistant", content: dummyReply(project, question) }
-    ];
-    setMessagesByProject((current) => ({ ...current, [projectKey]: nextMessages }));
+    const projectId = project.id;
+    const contentHash = project.contentHash;
+    const history = project.messages
+      .filter((message) => message.status === "complete")
+      .map(({ role, content }) => ({ role, content }));
+    const userMessage: WorkspaceChatMessage = {
+      id: crypto.randomUUID(),
+      role: "user",
+      content: question,
+      status: "complete"
+    };
+    const assistantMessage: WorkspaceChatMessage = {
+      id: crypto.randomUUID(),
+      role: "assistant",
+      content: "",
+      status: "generating"
+    };
+    onUpdateProject(projectId, (current) => ({
+      ...current,
+      messages: [...current.messages, userMessage, assistantMessage]
+    }));
     setInput("");
+    setIsStreaming(true);
+
+    const controller = new AbortController();
+    controllerRef.current?.abort();
+    controllerRef.current = controller;
+    let completed = false;
+
+    try {
+      for await (const event of streamPdfChat({
+        contentHash,
+        messages: history,
+        input: question
+      }, controller.signal)) {
+        if (event.type === "output") {
+          updateAssistantMessage(projectId, assistantMessage.id, (message) => ({
+            ...message,
+            content: event.output,
+            status: "generating"
+          }));
+        } else if (event.type === "error") {
+          updateAssistantMessage(projectId, assistantMessage.id, (message) => ({
+            ...message,
+            content: event.message,
+            status: "error"
+          }));
+        } else {
+          completed = true;
+          updateAssistantMessage(projectId, assistantMessage.id, (message) => ({
+            ...message,
+            status: message.status === "error" ? "error" : "complete"
+          }));
+        }
+      }
+
+      if (!completed) {
+        updateAssistantMessage(projectId, assistantMessage.id, (message) => ({
+          ...message,
+          content: "The assistant response ended unexpectedly. Please try again.",
+          status: "error"
+        }));
+      }
+    } catch (cause) {
+      const message = controller.signal.aborted
+        ? "Response cancelled."
+        : cause instanceof StreamRequestError
+          ? cause.message
+          : "The AI assistant is unavailable. Please try again.";
+      updateAssistantMessage(projectId, assistantMessage.id, (current) => ({
+        ...current,
+        content: message,
+        status: "error"
+      }));
+    } finally {
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+        setIsStreaming(false);
+      }
+    }
   };
 
   /**
@@ -43,7 +142,7 @@ export function Chat({ project, onClose }: ChatProps) {
   const handleComposerKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      submit();
+      void submit();
     }
   };
 
@@ -58,10 +157,14 @@ export function Chat({ project, onClose }: ChatProps) {
       </header>
 
       <div className="chat-messages" aria-live="polite">
-        {messages.map((message) => (
-          <article className={`chat-message ${message.role}`} key={message.id}>
+        {visibleMessages.map((message) => (
+          <article
+            className={`chat-message ${message.role} ${message.status === "error" ? "is-error" : ""}`}
+            key={message.id}
+            aria-busy={message.status === "generating"}
+          >
             {message.role === "assistant" && <span className="assistant-avatar" aria-hidden="true">P</span>}
-            <p>{message.content}</p>
+            <p>{message.content || (message.status === "generating" ? "Thinking…" : "")}</p>
           </article>
         ))}
       </div>
@@ -70,7 +173,7 @@ export function Chat({ project, onClose }: ChatProps) {
         className="chat-composer"
         onSubmit={(event) => {
           event.preventDefault();
-          submit();
+          void submit();
         }}
       >
         <label className="sr-only" htmlFor="chat-question">Ask a question about this PDF</label>
@@ -78,12 +181,16 @@ export function Chat({ project, onClose }: ChatProps) {
           id="chat-question"
           value={input}
           rows={2}
-          disabled={project === undefined}
+          disabled={project?.contentHash === undefined || isStreaming}
           placeholder={project?.text === undefined ? "Upload a PDF to ask questions…" : "Ask about this PDF…"}
           onChange={(event) => setInput(event.currentTarget.value)}
           onKeyDown={handleComposerKeyDown}
         />
-        <button type="submit" aria-label="Send message" disabled={input.trim().length === 0 || project === undefined}>
+        <button
+          type="submit"
+          aria-label="Send message"
+          disabled={input.trim().length === 0 || project?.contentHash === undefined || isStreaming}
+        >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path d="m5 12 14-7-4 14-3-6-7-1Z" strokeLinejoin="round" />
           </svg>
@@ -94,27 +201,29 @@ export function Chat({ project, onClose }: ChatProps) {
 }
 
 /** Builds the initial assistant prompt for the selected project. */
-function initialMessages(project: PdfProject | undefined): readonly ChatMessage[] {
+function initialMessages(project: PdfProject | undefined): readonly WorkspaceChatMessage[] {
   if (project === undefined) {
-    return [{ id: "welcome", role: "assistant", content: "Create a project to start a conversation." }];
+    return [{
+      id: "welcome",
+      role: "assistant",
+      content: "Create a project to start a conversation.",
+      status: "complete"
+    }];
   }
 
   if (project.text === undefined) {
-    return [{ id: "welcome", role: "assistant", content: "Upload a PDF and I’ll help you explore it." }];
+    return [{
+      id: "welcome",
+      role: "assistant",
+      content: "Upload a PDF and I’ll help you explore it.",
+      status: "complete"
+    }];
   }
 
   return [{
     id: "welcome",
     role: "assistant",
-    content: `I’m ready to help with “${project.title}”. Ask for an explanation, example, or quick check.`
+    content: `I’m ready to help with “${project.title}”. Ask for an explanation, example, or quick check.`,
+    status: "complete"
   }];
-}
-
-/** Returns temporary copy that makes the future backend handoff visible in the interface. */
-function dummyReply(project: PdfProject, question: string): string {
-  if (project.text === undefined) {
-    return "Upload a PDF first so I can answer from the project material.";
-  }
-
-  return `“${question}” relates to the main ideas in ${project.title}. A connected backend will ground this answer in the selected passages.`;
 }

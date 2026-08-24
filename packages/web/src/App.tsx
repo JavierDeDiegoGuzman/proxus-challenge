@@ -6,6 +6,7 @@ import { Sidebar } from "./components/Sidebar.tsx";
 
 export type NoteAction = "Summarize" | "Expand" | "Simplify" | "Manual note";
 export type HighlightColor = "yellow" | "green" | "pink" | "blue";
+export type GenerationStatus = "generating" | "complete" | "error";
 
 export interface TextHighlight {
   readonly id: string;
@@ -21,6 +22,14 @@ export interface WorkspaceNote {
   readonly title: string;
   readonly quote: string;
   readonly content: string;
+  readonly status: GenerationStatus;
+}
+
+export interface WorkspaceChatMessage {
+  readonly id: string;
+  readonly role: "assistant" | "user";
+  readonly content: string;
+  readonly status: GenerationStatus;
 }
 
 export interface PdfProject {
@@ -28,10 +37,12 @@ export interface PdfProject {
   readonly title: string;
   readonly fileName?: string;
   readonly pageCount?: number;
+  readonly contentHash?: string;
   readonly pages?: readonly CanonicalPage[];
   readonly text?: string;
   readonly highlights: readonly TextHighlight[];
   readonly notes: readonly WorkspaceNote[];
+  readonly messages: readonly WorkspaceChatMessage[];
 }
 
 const INITIAL_PROJECTS: readonly PdfProject[] = [
@@ -39,19 +50,22 @@ const INITIAL_PROJECTS: readonly PdfProject[] = [
     id: "cellular-respiration",
     title: "Cellular respiration",
     highlights: [],
-    notes: []
+    notes: [],
+    messages: []
   },
   {
     id: "organic-chemistry",
     title: "Organic chemistry",
     highlights: [],
-    notes: []
+    notes: [],
+    messages: []
   },
   {
     id: "european-history",
     title: "European history",
     highlights: [],
-    notes: []
+    notes: [],
+    messages: []
   }
 ];
 
@@ -85,7 +99,8 @@ export function App() {
       id,
       title: `Untitled project ${projects.length + 1}`,
       highlights: [],
-      notes: []
+      notes: [],
+      messages: []
     };
 
     setProjects((current) => [...current, project]);
@@ -248,7 +263,13 @@ export function App() {
           data-notes={notesOpen ? "open" : "closed"}
         >
           {chatOpen
-            ? <Chat project={activeProject} onClose={() => setChatOpen(false)} />
+            ? (
+                <Chat
+                  project={activeProject}
+                  onClose={() => setChatOpen(false)}
+                  onUpdateProject={updateProject}
+                />
+              )
             : !notesOpen && <div className="workspace-spacer workspace-spacer-left" aria-hidden="true" />}
 
           {!chatOpen && (
@@ -264,6 +285,7 @@ export function App() {
 
           <ArtifactWorkspace
             project={activeProject}
+            notesOpen={notesOpen}
             onCreateProject={createProject}
             onOpenNotes={openAssociatedNotes}
             onPdfUploaded={openWorkspaceAfterUpload}
