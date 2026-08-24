@@ -15,13 +15,14 @@ Follow these steps to install, run, verify, and deploy the service.
    uv run docling-tools models download layout tableformer
    ```
 
-3. Set the optional runtime limits and start the local development server:
+3. Set the optional runtime limits and start the local development server with the root OpenRouter
+   configuration used by Docling Graph:
 
    ```bash
    export MAX_PDF_PAGES=20
    export MAX_PDF_BYTES=52428800
    export OMP_NUM_THREADS=4
-   uv run uvicorn proxus_document_processor.main:app --reload
+   uv run uvicorn proxus_document_processor.main:app --reload --env-file ../../.env
    ```
 
 4. Verify health without invoking document conversion:
@@ -62,6 +63,7 @@ Follow these steps to install, run, verify, and deploy the service.
    ```bash
    docker run --rm \
      --publish 127.0.0.1:8000:8000 \
+     --env-file ../../.env \
      --env HOST=0.0.0.0 \
      --env PORT=8000 \
      --env MAX_PDF_PAGES=20 \

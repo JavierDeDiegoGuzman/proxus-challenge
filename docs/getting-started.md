@@ -45,6 +45,7 @@ OPENROUTER_MODEL=openrouter/free
 OPENROUTER_TIMEOUT_MS=120000
 PDF_PROCESSOR_URL=http://127.0.0.1:8000
 PDF_PROCESSOR_TIMEOUT_MS=120000
+PDF_GRAPH_PROCESSOR_TIMEOUT_MS=600000
 ```
 
 ## 3. Arranca el procesador de PDFs
@@ -55,7 +56,7 @@ En un terminal:
 cd services/pdf-processor
 uv sync --frozen
 uv run docling-tools models download layout tableformer
-uv run uvicorn proxus_document_processor.main:app --reload
+uv run uvicorn proxus_document_processor.main:app --reload --env-file ../../.env
 ```
 
 Comprueba su salud:

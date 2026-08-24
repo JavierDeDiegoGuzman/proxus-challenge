@@ -26,6 +26,7 @@ OPENROUTER_TIMEOUT_MS=120000
 PORT=3000
 PDF_PROCESSOR_URL=http://127.0.0.1:8000
 PDF_PROCESSOR_TIMEOUT_MS=120000
+PDF_GRAPH_PROCESSOR_TIMEOUT_MS=600000
 WEB_PORT=5173
 PROXUS_API_URL=http://localhost:3000
 ```
@@ -38,7 +39,7 @@ En un terminal:
 cd services/pdf-processor
 uv sync --frozen
 uv run docling-tools models download layout tableformer
-uv run uvicorn proxus_document_processor.main:app --reload
+uv run uvicorn proxus_document_processor.main:app --reload --env-file ../../.env
 ```
 
 También puede ejecutarse con Docker siguiendo `services/pdf-processor/README.md`. No se expone a la web; el backend lo consume mediante `PDF_PROCESSOR_URL`.
@@ -107,6 +108,14 @@ Comprueba:
 - el servicio responde en `http://127.0.0.1:8000/health`,
 - `PDF_PROCESSOR_URL` apunta a la dirección accesible desde el backend,
 - la extracción termina antes de `PDF_PROCESSOR_TIMEOUT_MS`.
+
+### El grafo del PDF no termina de generarse
+
+Comprueba:
+
+- el procesador Python se inició con la `.env` raíz y puede leer `OPENROUTER_API_KEY`,
+- `OPENROUTER_MODEL` admite salida estructurada,
+- la generación termina antes de `PDF_GRAPH_PROCESSOR_TIMEOUT_MS`.
 
 ### Cambié schemas y rompió todo
 

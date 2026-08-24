@@ -67,7 +67,7 @@ Arranca el procesador en un terminal siguiendo su [`README`](./services/pdf-proc
 cd services/pdf-processor
 uv sync --frozen
 uv run docling-tools models download layout tableformer
-uv run uvicorn proxus_document_processor.main:app --reload
+uv run uvicorn proxus_document_processor.main:app --reload --env-file ../../.env
 ```
 
 Arranca backend + frontend desde la raíz en otro terminal:
@@ -90,6 +90,7 @@ URLs por defecto:
 pnpm run typecheck
 pnpm --filter @proxus/web run build
 pnpm --filter @proxus/web run test:stream
+pnpm --filter @proxus/web run test:knowledge-graph
 pnpm --filter @proxus/server run test:openrouter-agent
 pnpm --filter @proxus/server run test:pdf-assistant
 pnpm --filter @proxus/server run test:pdf-processor

@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.1.0 - 2026-08-24
+
+### Added
+
+- Added asynchronous PDF knowledge graphs with fixed entity categories, document-specific relationships, filtering, and node inspection.
+- Added a Text/Graph workspace switch with a dedicated chat-and-graph study layout.
+
+### Changed
+
+- Included knowledge-graph context in PDF chat only while the Graph workspace is active.
+
 ## 3.0.0 - 2026-08-24
 
 ### Added
