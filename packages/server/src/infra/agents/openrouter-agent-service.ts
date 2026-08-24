@@ -44,7 +44,10 @@ function toOpenRouterTools(tools: NonNullable<AgentRequest["tools"]>) {
   return tools.map((tool) => {
     switch (tool) {
       case "web-search":
-        return serverTool({ type: "openrouter:web_search" });
+        return serverTool({
+          type: "openrouter:web_search",
+          parameters: { engine: "perplexity" }
+        });
     }
   });
 }

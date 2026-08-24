@@ -143,6 +143,10 @@ For every request, decide whether to use:
 
 Prefer the PDF when it contains enough information. Use web search when the PDF is insufficient or when the user needs external information or additional references. Clearly distinguish PDF-grounded content from externally sourced content.
 
+- Keep the complete response, including any bibliography, to at most 300 words.
+- When web search succeeds, explicitly disclose its use and end with a `Bibliography` section containing titled Markdown links for every external source.
+- When an attempted web search fails or is unavailable, state that the search was wanted but could not be completed, without technical details. Continue from the PDF when possible and never invent external information or sources.
+
 ## `chat` skill
 
 The chat endpoint receives a document reference, provider-neutral conversation history, and the user's new question. Load the canonical document in the backend rather than requiring the browser to resend it.
@@ -154,6 +158,10 @@ The `chat` skill may:
 - invoke web search when the user explicitly requests external information or additional references.
 
 Keep the answer grounded in the PDF and clearly distinguish external information when web search contributes to it.
+
+- Keep the complete response, including any bibliography, to at most 200 words.
+- When web search succeeds, explicitly disclose its use and end with a `Bibliography` section containing titled Markdown links for every external source.
+- When an attempted web search fails or is unavailable, state that the search was wanted but could not be completed, without technical details. Continue from the PDF when possible and never invent external information or sources.
 
 ## Prompt templates
 
@@ -174,8 +182,11 @@ Web search is the only approved tool and is available only to the `expand` and `
 
 - Do not give `summarize` or `simplify` tool access.
 - Prefer the supported OpenRouter server-side web-search capability instead of building a crawler or separate search integration.
+- Configure the server-side web-search tool to use Perplexity while keeping the selected LLM independent.
 - Do not expose provider tool-call types through domain or shared contracts.
 - Do not add web fetch, PDF tools, application tools, knowledge graphs, or tool approval flows without a separately approved requirement.
+
+Recoverable web-search failures are handled by the skill prompts so the model can disclose that it wanted to search but could not, without exposing technical details. A complete model or provider failure must instead produce the stable generic assistant-unavailable error event; never claim that web search was attempted when the runtime cannot establish that fact.
 
 ## Current retrieval boundary
 
@@ -204,6 +215,9 @@ Validate at minimum:
 - the summary word limit is calculated before prompt rendering;
 - every skill renders its own template;
 - only `expand` and `chat` can access web search;
+- `expand` and `chat` enforce their respective 300-word and 200-word prompt limits;
+- successful web search requires disclosure and a bibliography, while recoverable search failure requires non-technical fallback copy;
+- complete model failures become stable generic public error events without provider details;
 - no RAG or unapproved tools are introduced.
 
 Use deterministic repository, agent, and tool test doubles. Follow the root test-documentation rules and run the focused agent tests together with:

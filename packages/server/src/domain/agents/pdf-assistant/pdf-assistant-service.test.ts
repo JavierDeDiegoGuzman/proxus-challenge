@@ -5,9 +5,10 @@ import type {
   PdfAssistantStreamEvent
 } from "@proxus/shared";
 import { Effect, Stream } from "effect";
-import type {
-  AgentRequest,
-  AgentService
+import {
+  AgentExecutionError,
+  type AgentRequest,
+  type AgentService
 } from "../agent-service.ts";
 import type { CanonicalDocumentRepository } from "../../documents/canonical-document-repository.ts";
 import { makePdfAssistantService } from "./pdf-assistant-service.ts";
@@ -150,14 +151,15 @@ test("uses the required multi-page context for simplify", async () => {
 });
 
 /**
- * WHAT: Verifies that expand receives the complete bounded PDF and is the only note task allowed
- * to expose the provider-neutral web-search capability.
+ * WHAT: Verifies that expand receives the complete bounded PDF, enforces its response policy,
+ * and is the only note task allowed to expose the provider-neutral web-search capability.
  *
  * HOW:
  * 1. Selects the complete first page of a four-page canonical document.
  * 2. Invokes expand and drains the public event stream through the deterministic agent double.
  * 3. Verifies all four canonical page labels are rendered into the task-specific prompt.
- * 4. Verifies that the captured request contains exactly the domain-level web-search tool name.
+ * 4. Verifies the 300-word maximum, successful-search bibliography, and safe search-failure copy.
+ * 5. Verifies that the captured request contains exactly the domain-level web-search tool name.
  */
 test("gives expand the complete PDF and web search", async () => {
   const document = canonicalDocument();
@@ -175,18 +177,24 @@ test("gives expand the complete PDF and web search", async () => {
   for (const pageNumber of [1, 2, 3, 4]) {
     assert.match(instructions, new RegExp(`PDF PAGE ${pageNumber}`, "u"));
   }
+  assert.match(instructions, /300 words or fewer/u);
+  assert.match(instructions, /web search was used/u);
+  assert.match(instructions, /## Bibliography/u);
+  assert.match(instructions, /wanted to search the web but could not/u);
   assert.deepEqual(requests[0]?.tools, ["web-search"]);
 });
 
 /**
  * WHAT: Verifies that PDF chat preserves provider-neutral history and the new question, receives
- * the complete PDF, and has the same scoped web-search capability as expand.
+ * the complete PDF, applies its response policy, and has the same scoped web-search capability
+ * as expand.
  *
  * HOW:
  * 1. Supplies one prior user/assistant exchange and a new question for the canonical document.
  * 2. Invokes streamChat and drains its deterministic output events.
  * 3. Captures the resulting AgentRequest at the provider-neutral service boundary.
- * 4. Verifies the exact history and input, all four PDF pages, and only the web-search tool.
+ * 4. Verifies the exact history and input, all four PDF pages, and the 200-word response maximum.
+ * 5. Verifies successful and failed search disclosure rules and only the web-search tool.
  */
 test("streams grounded chat with history and scoped web search", async () => {
   const document = canonicalDocument();
@@ -208,6 +216,49 @@ test("streams grounded chat with history and scoped web search", async () => {
   for (const pageNumber of [1, 2, 3, 4]) {
     assert.match(requests[0]?.instructions ?? "", new RegExp(`PDF PAGE ${pageNumber}`, "u"));
   }
+  assert.match(requests[0]?.instructions ?? "", /200 words or fewer/u);
+  assert.match(requests[0]?.instructions ?? "", /web search was used/u);
+  assert.match(requests[0]?.instructions ?? "", /## Bibliography/u);
+  assert.match(requests[0]?.instructions ?? "", /wanted to search the web but could not/u);
+});
+
+/**
+ * WHAT: Verifies that a complete LLM streaming failure becomes safe user-facing PDF assistant
+ * events without exposing the provider cause.
+ *
+ * HOW:
+ * 1. Creates a canonical-document repository and an agent double whose stream fails with an
+ *    AgentExecutionError containing private provider diagnostics.
+ * 2. Starts a PDF chat request and collects its public provider-neutral event stream.
+ * 3. Verifies that the failure becomes the stable generic assistant-unavailable message.
+ * 4. Verifies that the stream still ends with `done` and never exposes the diagnostic cause.
+ */
+test("maps an LLM stream failure to safe public events", async () => {
+  const document = canonicalDocument();
+  const documents: CanonicalDocumentRepository = {
+    save: () => Effect.void,
+    get: () => Effect.succeed(document)
+  };
+  const agent: AgentService = {
+    run: () => Effect.die("run is not used by streaming PDF assistant tests"),
+    stream: () => Stream.fail(new AgentExecutionError({ cause: "private provider details" }))
+  };
+  const service = makePdfAssistantService({ documents, agent });
+
+  const events = await collect(service.streamChat({
+    contentHash: document.contentHash,
+    messages: [],
+    input: "Question requiring the model"
+  }));
+
+  assert.deepEqual(events, [
+    {
+      type: "error",
+      message: "The AI assistant is unavailable. Please try again."
+    },
+    { type: "done" }
+  ]);
+  assert.doesNotMatch(JSON.stringify(events), /private provider details/u);
 });
 
 /**

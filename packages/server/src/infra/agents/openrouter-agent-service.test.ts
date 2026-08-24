@@ -108,13 +108,15 @@ test("executes a basic OpenRouter model request", async () => {
 
 /**
  * WHAT: Verifies that the provider-neutral web-search capability is translated into the current
- * OpenRouter server tool while an ordinary request remains independent from SDK tool types.
+ * OpenRouter server tool with Perplexity while ordinary requests remain independent from SDK
+ * tool types.
  *
  * HOW:
  * 1. Creates an OpenRouter test double that captures one model request and returns a fixed answer.
  * 2. Executes AgentService.run with only the domain-level "web-search" tool name.
  * 3. Reads the captured infrastructure request without exposing it through the service response.
- * 4. Verifies that the adapter registered exactly one openrouter:web_search server tool.
+ * 4. Verifies that the adapter registered exactly one openrouter:web_search server tool configured
+ *    to use the Perplexity search engine.
  */
 test("maps the approved web-search tool at the OpenRouter boundary", async () => {
   let receivedRequest: Record<string, unknown> = {};
@@ -133,7 +135,10 @@ test("maps the approved web-search tool at the OpenRouter boundary", async () =>
 
   assert.deepEqual(receivedRequest.tools, [{
     _brand: "server-tool",
-    config: { type: "openrouter:web_search" }
+    config: {
+      type: "openrouter:web_search",
+      parameters: { engine: "perplexity" }
+    }
   }]);
 });
 

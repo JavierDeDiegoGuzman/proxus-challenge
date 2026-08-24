@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.1 - 2026-08-24
+
+### Changed
+
+- Limited PDF expansion responses to 300 words and PDF chat responses to 200 words.
+- Routed PDF assistant web search through Perplexity with explicit source disclosure, bibliographies, and non-technical search-failure messaging.
+
 ## 2.4.0 - 2026-08-24
 
 ### Added

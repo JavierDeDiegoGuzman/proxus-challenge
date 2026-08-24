@@ -80,7 +80,7 @@ Do **not** implement, register, or configure tools for the current base tutor. O
 application tools
 unapproved OpenRouter server tools
 openrouter:web_fetch
-Perplexity/search-engine configuration
+unapproved search-engine configuration
 RAG tools
 PDF tools
 knowledge-graph tools
@@ -88,7 +88,7 @@ tool approval / HITL
 tool-specific schemas
 ```
 
-The only approved exception is OpenRouter server-side web search for the PDF assistant `expand` and `chat` skills. `summarize`, `simplify`, and the base tutor remain tool-free.
+The only approved exception is OpenRouter server-side web search using the Perplexity engine for the PDF assistant `expand` and `chat` skills. Search-engine selection remains independent from model selection. `summarize`, `simplify`, and the base tutor remain tool-free.
 
 ## Schema policy
 
@@ -104,6 +104,7 @@ For the implemented PDF assistant web search or another separately approved serv
 - prefer OpenRouter server tools over recreating equivalent provider functionality locally;
 - use the current OpenRouter server-tool API rather than deprecated web plugins or model suffixes;
 - keep search-engine and source-policy configuration outside domain logic;
+- configure the approved PDF assistant web search with Perplexity at the OpenRouter infrastructure boundary;
 - keep model selection independent from search-engine selection;
 - add only the schemas and dependencies required by implemented tools.
 
@@ -116,6 +117,7 @@ Do not add any further capabilities pre-emptively.
 - Do not add retries, queues, caches, cost budgets, or tool budgets without an approved requirement.
 - Keep limits centralized and configurable; do not scatter magic numbers.
 - Keep public failure messages generic and preserve the provider cause only in the typed infrastructure error.
+- Let recoverable tool failures return to the model so feature prompts can provide a non-technical fallback. Treat a complete model or provider failure as a typed infrastructure error and expose only the stable generic user message.
 
 ## Dependency rules
 
@@ -140,7 +142,8 @@ Validate at minimum:
 - timeout and cancellation behavior remain bounded;
 - application and domain modules contain no OpenRouter SDK types;
 - the current base tutor remains tool-free and no unapproved tools were introduced.
-- only PDF `expand` and `chat` requests translate the provider-neutral `web-search` capability into `openrouter:web_search`.
+- only PDF `expand` and `chat` requests translate the provider-neutral `web-search` capability into Perplexity-backed `openrouter:web_search`.
+- complete model failures become stable public assistant-unavailable errors without provider diagnostics.
 
 Run:
 
