@@ -105,6 +105,18 @@ chat
 - Keep all skill inputs and outputs provider-neutral and execute models through the existing `AgentService`.
 - Do not build one generic prompt containing conditional instructions for every task.
 
+## Response language
+
+- `chat` must answer in the language of the user's current question.
+- `summarize`, `simplify`, and `expand` must answer in the language of the selected passage.
+- When the determining input mixes languages, use its predominant language.
+- The PDF, conversation history, prompt instructions, and web results must not override the
+  determining input language.
+- Preserve code, URLs, proper names, direct quotations, and source titles when translating them
+  would alter their meaning.
+- Localize generated headings and disclosures, including the bibliography heading, to the response
+  language.
+
 ## `summarize` skill
 
 - Summarize only the selected text.
@@ -144,7 +156,7 @@ For every request, decide whether to use:
 Prefer the PDF when it contains enough information. Use web search when the PDF is insufficient or when the user needs external information or additional references. Clearly distinguish PDF-grounded content from externally sourced content.
 
 - Keep the complete response, including any bibliography, to at most 300 words.
-- When web search succeeds, explicitly disclose its use and end with a `Bibliography` section containing titled Markdown links for every external source.
+- When web search succeeds, explicitly disclose its use and end with a bibliography section whose localized heading is followed by titled Markdown links for every external source.
 - When an attempted web search fails or is unavailable, state that the search was wanted but could not be completed, without technical details. Continue from the PDF when possible and never invent external information or sources.
 
 ## `chat` skill
@@ -159,8 +171,22 @@ The `chat` skill may:
 
 Keep the answer grounded in the PDF and clearly distinguish external information when web search contributes to it.
 
+- Before answering or invoking web search, assess the current question's relevance to the PDF in
+  the same LLM call. Use conversation history to recognize contextual follow-ups such as "why?".
+- Treat questions about PDF content or concepts, their clarification, comparison, or application,
+  continued PDF-grounded exchanges, and directly connected external information as related.
+- For a clearly unrelated question with a very low semantic relationship to the PDF, do not answer
+  its content and do not invoke web search. Briefly explain in the current question's language that
+  chat is limited to this PDF and invite the user to rephrase.
+- For an ambiguous relationship, do not invoke web search. Ask one concise clarification that helps
+  connect the question to the PDF.
+- A related question that the PDF cannot fully answer may still use web search under the approved
+  tool policy.
+- Cite every substantive PDF-grounded claim with its canonical page number and either a short exact
+  identifying excerpt or an explicit section heading that actually appears in the PDF. Never invent,
+  paraphrase, or infer citation locators. Cite every relevant page for a multi-page synthesis.
 - Keep the complete response, including any bibliography, to at most 200 words.
-- When web search succeeds, explicitly disclose its use and end with a `Bibliography` section containing titled Markdown links for every external source.
+- When web search succeeds, explicitly disclose its use and end with a bibliography section whose localized heading is followed by titled Markdown links for every external source.
 - When an attempted web search fails or is unavailable, state that the search was wanted but could not be completed, without technical details. Continue from the PDF when possible and never invent external information or sources.
 
 ## Prompt templates
@@ -194,6 +220,8 @@ PDFs are currently limited to 20 pages. Do not add RAG, embeddings, vector datab
 
 Keep skill behavior independent from persistence and context assembly so a future retrieval implementation can replace full-document loading if the page limit grows. Future compatibility does not justify retrieval abstractions now.
 
+Keep chat relevance classification prompt-based within the existing LLM call. Do not add a cosine-similarity prefilter, embeddings, or a second classification call without a separately approved requirement and calibrated evaluation data.
+
 ## Browser streaming behavior
 
 - Store the extraction `contentHash` with the in-memory PDF project and send only that reference in assistant requests.
@@ -216,6 +244,10 @@ Validate at minimum:
 - every skill renders its own template;
 - only `expand` and `chat` can access web search;
 - `expand` and `chat` enforce their respective 300-word and 200-word prompt limits;
+- every skill follows the language selected by its current question or passage;
+- chat handles related, ambiguous, and clearly unrelated questions before any web-search decision;
+- unrelated and ambiguous chat questions cannot invoke web search;
+- PDF-grounded chat claims identify their canonical page and an exact passage or real section heading;
 - successful web search requires disclosure and a bibliography, while recoverable search failure requires non-technical fallback copy;
 - complete model failures become stable generic public error events without provider details;
 - no RAG or unapproved tools are introduced.

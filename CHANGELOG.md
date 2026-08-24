@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.6.0 - 2026-08-24
+
+### Added
+
+- Added page-and-passage citations and relevance gating that declines unrelated PDF chat questions without web search.
+
+### Changed
+
+- Made PDF assistant responses follow the language of the current question or selected passage.
+
 ## 2.5.0 - 2026-08-24
 
 ### Added
