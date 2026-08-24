@@ -5,6 +5,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/unstab
 import { HttpApiBuilder, HttpApiScalar } from "effect/unstable/httpapi";
 import { ProxusApi, TutorChatRequest, TutorChatStreamEvent } from "@proxus/shared";
 import { TutorChatService, TutorChatServiceLive } from "../../domain/agents/academic-tutor/tutor-chat-service.ts";
+import { PdfAssistantServiceLive } from "../../domain/agents/pdf-assistant/pdf-assistant-service.ts";
 import { FileArtifactRepository } from "../../infra/artifacts/file-artifact-repository.ts";
 import { OpenRouterAgentServiceLive } from "../../infra/agents/openrouter-agent-service.ts";
 import { PdfProcessorClientLive } from "../../infra/documents/pdf-processor-client.ts";
@@ -12,6 +13,7 @@ import { FileCanonicalDocumentRepository } from "../../infra/documents/file-cano
 import { FileMaterialRepository } from "../../infra/materials/file-material-repository.ts";
 import { PopplerPdfService } from "../../infra/materials/poppler-pdf-service.ts";
 import { HttpHandlersLive } from "./handlers.ts";
+import { PdfAssistantRoutes } from "./pdf-assistant-routes.ts";
 
 const ApiRoutes = HttpApiBuilder.layer(ProxusApi, {
   openapiPath: "/openapi.json"
@@ -46,9 +48,9 @@ const TutorStreamRoute = HttpRouter.add("POST", "/api/tutor/chat/stream", () =>
   })
 );
 
-const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, TutorStreamRoute);
+const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, TutorStreamRoute, PdfAssistantRoutes);
 
-const DomainLive = TutorChatServiceLive.pipe(
+const DomainLive = Layer.mergeAll(TutorChatServiceLive, PdfAssistantServiceLive).pipe(
   Layer.provide(OpenRouterAgentServiceLive)
 );
 

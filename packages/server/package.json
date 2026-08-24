@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "node --env-file=../../.env --import tsx src/index.ts",
     "test:openrouter-agent": "node --import tsx --test src/infra/agents/openrouter-agent-service.test.ts",
+    "test:pdf-assistant": "node --import tsx --test src/domain/agents/pdf-assistant/pdf-assistant-service.test.ts src/infra/documents/file-canonical-document-repository.test.ts",
     "test:pdf-processor": "node --import tsx --test src/infra/documents/pdf-processor-client.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
@@ -14,6 +15,7 @@
     "@effect/platform-node": "4.0.0-beta.83",
     "@openrouter/agent": "0.9.0",
     "@proxus/shared": "workspace:*",
-    "effect": "4.0.0-beta.83"
+    "effect": "4.0.0-beta.83",
+    "eta": "4.6.0"
   }
 }

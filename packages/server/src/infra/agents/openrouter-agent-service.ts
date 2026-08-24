@@ -2,6 +2,7 @@ import type { AgentMessage } from "@proxus/shared";
 import {
   OpenRouter,
   fromChatMessages,
+  serverTool,
   type ChatMessages,
   type Item
 } from "@openrouter/agent";
@@ -38,6 +39,16 @@ function toOpenRouterInput(messages: readonly AgentMessage[], input: string) {
   ]) as Item[];
 }
 
+/** Translates approved provider-neutral tools into OpenRouter server-tool definitions. */
+function toOpenRouterTools(tools: NonNullable<AgentRequest["tools"]>) {
+  return tools.map((tool) => {
+    switch (tool) {
+      case "web-search":
+        return serverTool({ type: "openrouter:web_search" });
+    }
+  });
+}
+
 /** Streams cumulative assistant-message snapshots and cancels the SDK run when consumption stops. */
 function streamMessages(
   options: OpenRouterAgentServiceOptions,
@@ -54,6 +65,7 @@ function streamMessages(
             model: options.model,
             input: toOpenRouterInput(request.messages ?? [], request.input),
             instructions: request.instructions,
+            ...(request.tools === undefined ? {} : { tools: toOpenRouterTools(request.tools) }),
             signal: controller.signal
           }, { timeoutMs: options.timeoutMs });
 
@@ -124,6 +136,7 @@ export function makeOpenRouterAgentService(
           model: options.model,
           input: toOpenRouterInput(request.messages ?? [], request.input),
           instructions: request.instructions,
+          ...(request.tools === undefined ? {} : { tools: toOpenRouterTools(request.tools) }),
           signal
         }, { timeoutMs: options.timeoutMs });
         const output = await result.getText();

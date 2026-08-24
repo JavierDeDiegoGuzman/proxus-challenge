@@ -1,10 +1,13 @@
 import type { AgentMessage } from "@proxus/shared";
 import { Context, Data, Effect, Stream } from "effect";
 
+export type AgentTool = "web-search";
+
 export interface AgentRequest {
   readonly input: string;
   readonly messages?: readonly AgentMessage[];
   readonly instructions?: string;
+  readonly tools?: readonly AgentTool[];
 }
 
 export interface AgentResponse {

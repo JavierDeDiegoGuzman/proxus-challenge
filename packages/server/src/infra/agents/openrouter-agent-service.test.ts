@@ -85,6 +85,7 @@ test("executes a basic OpenRouter model request", async () => {
   // These assertions cover the provider boundary independently from the returned domain result.
   assert.equal(receivedRequest.model, "test/model");
   assert.equal(receivedRequest.instructions, "Tutor clearly.");
+  assert.equal(receivedRequest.tools, undefined);
   assert.equal(receivedOptions.timeoutMs, 500);
   assert.deepEqual(receivedRequest.input, [
     { role: "assistant", content: "Earlier answer" },
@@ -103,6 +104,37 @@ test("executes a basic OpenRouter model request", async () => {
       { role: "assistant", content: "New answer" }
     ]
   });
+});
+
+/**
+ * WHAT: Verifies that the provider-neutral web-search capability is translated into the current
+ * OpenRouter server tool while an ordinary request remains independent from SDK tool types.
+ *
+ * HOW:
+ * 1. Creates an OpenRouter test double that captures one model request and returns a fixed answer.
+ * 2. Executes AgentService.run with only the domain-level "web-search" tool name.
+ * 3. Reads the captured infrastructure request without exposing it through the service response.
+ * 4. Verifies that the adapter registered exactly one openrouter:web_search server tool.
+ */
+test("maps the approved web-search tool at the OpenRouter boundary", async () => {
+  let receivedRequest: Record<string, unknown> = {};
+  const service = makeOpenRouterAgentService({
+    client: clientWith({ getText: async () => "Grounded answer" }, (request) => {
+      receivedRequest = request as Record<string, unknown>;
+    }),
+    model: "test/model",
+    timeoutMs: 500
+  });
+
+  await Effect.runPromise(service.run({
+    input: "Find an external reference",
+    tools: ["web-search"]
+  }));
+
+  assert.deepEqual(receivedRequest.tools, [{
+    _brand: "server-tool",
+    config: { type: "openrouter:web_search" }
+  }]);
 });
 
 /**
