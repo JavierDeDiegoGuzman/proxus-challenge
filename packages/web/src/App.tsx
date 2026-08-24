@@ -2,11 +2,13 @@ import type { CanonicalPage } from "@proxus/shared";
 import { useMemo, useRef, useState } from "react";
 import { ArtifactWorkspace, NotesPanel } from "./components/ArtifactWorkspace.tsx";
 import { Chat } from "./components/Chat.tsx";
+import { KnowledgeGraphWorkspace } from "./components/KnowledgeGraphWorkspace.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 
 export type NoteAction = "Summarize" | "Expand" | "Simplify" | "Manual note";
 export type HighlightColor = "yellow" | "green" | "pink" | "blue";
 export type GenerationStatus = "generating" | "complete" | "error";
+export type WorkspaceMode = "text" | "graph";
 
 export interface TextHighlight {
   readonly id: string;
@@ -76,15 +78,42 @@ export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [chatOpen, setChatOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("text");
   const [expandedNoteIds, setExpandedNoteIds] = useState<readonly string[]>([]);
   const [revealedNoteIds, setRevealedNoteIds] = useState<readonly string[]>([]);
   const [projectLimitMessage, setProjectLimitMessage] = useState<string>();
   const workspaceBeforeSidebar = useRef({ chatOpen: true, notesOpen: true });
+  const textPanelVisibility = useRef({ chatOpen: true, notesOpen: true });
 
   const activeProject = useMemo(
     () => projects.find((project) => project.id === activeProjectId),
     [activeProjectId, projects]
   );
+
+  /** Switches reader/graph content while preserving the previous Text-mode panel visibility. */
+  const changeWorkspaceMode = (mode: WorkspaceMode) => {
+    if (mode === workspaceMode) {
+      return;
+    }
+
+    if (mode === "graph") {
+      textPanelVisibility.current = { chatOpen, notesOpen };
+      setWorkspaceMode("graph");
+      setChatOpen(true);
+      setNotesOpen(false);
+      return;
+    }
+
+    setWorkspaceMode("text");
+    if (sidebarOpen) {
+      workspaceBeforeSidebar.current = textPanelVisibility.current;
+      setChatOpen(false);
+      setNotesOpen(false);
+    } else {
+      setChatOpen(textPanelVisibility.current.chatOpen);
+      setNotesOpen(textPanelVisibility.current.notesOpen);
+    }
+  };
 
   /** Creates and activates an empty project while enforcing the ten-project limit. */
   const createProject = () => {
@@ -103,6 +132,7 @@ export function App() {
       messages: []
     };
 
+    changeWorkspaceMode("text");
     setProjects((current) => [...current, project]);
     setActiveProjectId(id);
     setProjectLimitMessage(undefined);
@@ -115,6 +145,7 @@ export function App() {
     setProjectLimitMessage(undefined);
 
     if (activeProjectId === projectId) {
+      changeWorkspaceMode("text");
       setActiveProjectId(remainingProjects[0]?.id ?? null);
     }
   };
@@ -202,8 +233,20 @@ export function App() {
   const toggleSidebar = () => {
     if (sidebarOpen) {
       setSidebarOpen(false);
-      setChatOpen(workspaceBeforeSidebar.current.chatOpen);
-      setNotesOpen(workspaceBeforeSidebar.current.notesOpen);
+      if (workspaceMode === "graph") {
+        setChatOpen(true);
+        setNotesOpen(false);
+      } else {
+        setChatOpen(workspaceBeforeSidebar.current.chatOpen);
+        setNotesOpen(workspaceBeforeSidebar.current.notesOpen);
+      }
+      return;
+    }
+
+    if (workspaceMode === "graph") {
+      setSidebarOpen(true);
+      setChatOpen(true);
+      setNotesOpen(false);
       return;
     }
 
@@ -216,10 +259,23 @@ export function App() {
   /** Closes project navigation and reveals both study panels after a successful PDF upload. */
   const openWorkspaceAfterUpload = () => {
     workspaceBeforeSidebar.current = { chatOpen: true, notesOpen: true };
+    textPanelVisibility.current = { chatOpen: true, notesOpen: true };
+    setWorkspaceMode("text");
     setSidebarOpen(false);
     setChatOpen(true);
     setNotesOpen(true);
   };
+
+  /** Activates a project in Text mode so graph-only layout never leaks across projects. */
+  const selectProject = (projectId: string) => {
+    changeWorkspaceMode("text");
+    setActiveProjectId(projectId);
+    setProjectLimitMessage(undefined);
+  };
+
+  const graphContentHash = workspaceMode === "graph" ? activeProject?.contentHash : undefined;
+  const graphMode = graphContentHash !== undefined;
+  const chatVisible = graphMode || chatOpen;
 
   return (
     <div className={`app-shell ${sidebarOpen ? "sidebar-is-open" : ""}`}>
@@ -231,10 +287,7 @@ export function App() {
           onClose={toggleSidebar}
           onCreateProject={createProject}
           onDeleteProject={deleteProject}
-          onSelectProject={(projectId) => {
-            setActiveProjectId(projectId);
-            setProjectLimitMessage(undefined);
-          }}
+          onSelectProject={selectProject}
         />
       )}
 
@@ -254,25 +307,48 @@ export function App() {
             <p className="panel-eyebrow">{activeProject?.fileName === undefined ? "Project" : "Reading"}</p>
             <h1 className="truncate">{activeProject?.fileName ?? activeProject?.title ?? "No project selected"}</h1>
           </div>
-          {activeProject?.pageCount !== undefined && <span>{activeProject.pageCount} pages</span>}
+          <div className="workspace-header-actions">
+            {activeProject?.contentHash !== undefined && (
+              <div className="workspace-mode-switch" role="group" aria-label="Workspace view">
+                <button
+                  className={workspaceMode === "text" ? "is-active" : ""}
+                  type="button"
+                  aria-pressed={workspaceMode === "text"}
+                  onClick={() => changeWorkspaceMode("text")}
+                >Texto</button>
+                <button
+                  className={workspaceMode === "graph" ? "is-active" : ""}
+                  type="button"
+                  aria-pressed={workspaceMode === "graph"}
+                  onClick={() => changeWorkspaceMode("graph")}
+                >Grafo</button>
+              </div>
+            )}
+            {activeProject?.pageCount !== undefined && (
+              <span className="workspace-page-count">{activeProject.pageCount} pages</span>
+            )}
+          </div>
         </header>
 
         <div
           className="workspace-grid"
-          data-chat={chatOpen ? "open" : "closed"}
-          data-notes={notesOpen ? "open" : "closed"}
+          data-view={graphMode ? "graph" : "text"}
+          data-chat={chatVisible ? "open" : "closed"}
+          data-notes={!graphMode && notesOpen ? "open" : "closed"}
         >
-          {chatOpen
+          {chatVisible
             ? (
                 <Chat
                   project={activeProject}
+                  contextMode={graphMode ? "graph" : "text"}
+                  collapsible={!graphMode}
                   onClose={() => setChatOpen(false)}
                   onUpdateProject={updateProject}
                 />
               )
             : !notesOpen && <div className="workspace-spacer workspace-spacer-left" aria-hidden="true" />}
 
-          {!chatOpen && (
+          {!graphMode && !chatOpen && (
             <button
               className="panel-reopen panel-reopen-left"
               type="button"
@@ -283,16 +359,20 @@ export function App() {
             </button>
           )}
 
-          <ArtifactWorkspace
-            project={activeProject}
-            notesOpen={notesOpen}
-            onCreateProject={createProject}
-            onOpenNotes={openAssociatedNotes}
-            onPdfUploaded={openWorkspaceAfterUpload}
-            onUpdateProject={updateProject}
-          />
+          {graphMode
+            ? <KnowledgeGraphWorkspace contentHash={graphContentHash} />
+            : (
+                <ArtifactWorkspace
+                  project={activeProject}
+                  notesOpen={notesOpen}
+                  onCreateProject={createProject}
+                  onOpenNotes={openAssociatedNotes}
+                  onPdfUploaded={openWorkspaceAfterUpload}
+                  onUpdateProject={updateProject}
+                />
+              )}
 
-          {!notesOpen && (
+          {!graphMode && !notesOpen && (
             <button
               className="panel-reopen panel-reopen-right"
               type="button"
@@ -303,7 +383,7 @@ export function App() {
             </button>
           )}
 
-          {notesOpen
+          {!graphMode && (notesOpen
             ? (
                 <NotesPanel
                   project={activeProject}
@@ -316,7 +396,7 @@ export function App() {
                   onUpdateNoteTitle={updateNoteTitle}
                 />
               )
-            : !chatOpen && <div className="workspace-spacer workspace-spacer-right" aria-hidden="true" />}
+            : !chatOpen && <div className="workspace-spacer workspace-spacer-right" aria-hidden="true" />)}
         </div>
       </section>
     </div>

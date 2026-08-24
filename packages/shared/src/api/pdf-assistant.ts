@@ -15,6 +15,7 @@ export type PdfTaskRequest = typeof PdfTaskRequest.Type;
 
 export const PdfChatRequest = Schema.Struct({
   contentHash: Schema.String,
+  contextMode: Schema.Union([Schema.Literal("text"), Schema.Literal("graph")]),
   messages: Schema.Array(AgentMessage),
   input: Schema.String
 });

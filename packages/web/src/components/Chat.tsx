@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import type { PdfProject, WorkspaceChatMessage } from "../App.tsx";
+import type { PdfProject, WorkspaceChatMessage, WorkspaceMode } from "../App.tsx";
 import { StreamRequestError } from "../api-client/stream-ndjson.ts";
 import { streamPdfChat } from "../domain/pdf-assistant/stream.ts";
 import { MarkdownContent } from "./MarkdownContent.tsx";
 
 interface ChatProps {
   readonly project: PdfProject | undefined;
+  readonly contextMode: WorkspaceMode;
+  readonly collapsible: boolean;
   readonly onClose: () => void;
   readonly onUpdateProject: (projectId: string, update: (project: PdfProject) => PdfProject) => void;
 }
 
 /** Provides a project-scoped PDF chat whose assistant response updates from NDJSON snapshots. */
-export function Chat({ project, onClose, onUpdateProject }: ChatProps) {
+export function Chat({ project, contextMode, collapsible, onClose, onUpdateProject }: ChatProps) {
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const controllerRef = useRef<AbortController | null>(null);
@@ -85,6 +87,7 @@ export function Chat({ project, onClose, onUpdateProject }: ChatProps) {
     try {
       for await (const event of streamPdfChat({
         contentHash,
+        contextMode,
         messages: history,
         input: question
       }, controller.signal)) {
@@ -149,9 +152,11 @@ export function Chat({ project, onClose, onUpdateProject }: ChatProps) {
 
   return (
     <aside className="side-panel chat-panel" aria-label="PDF chat">
-      <button className="panel-collapse panel-collapse-right" type="button" aria-label="Close chat panel" onClick={onClose}>
-        <span aria-hidden="true">‹</span>
-      </button>
+      {collapsible && (
+        <button className="panel-collapse panel-collapse-right" type="button" aria-label="Close chat panel" onClick={onClose}>
+          <span aria-hidden="true">‹</span>
+        </button>
+      )}
 
       <header className="panel-header">
         <h2>Chatea con ProxIA</h2>

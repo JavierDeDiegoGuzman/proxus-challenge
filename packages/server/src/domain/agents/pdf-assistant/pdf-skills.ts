@@ -1,4 +1,8 @@
-import type { AgentMessage, CanonicalDocument } from "@proxus/shared";
+import type {
+  AgentMessage,
+  CanonicalDocument,
+  KnowledgeGraph
+} from "@proxus/shared";
 import { Data, Effect } from "effect";
 import { Eta } from "eta";
 import { fileURLToPath } from "node:url";
@@ -74,14 +78,20 @@ export function expandSkill(
   })));
 }
 
-/** Builds the PDF-grounded chat request with provider-neutral history and scoped web search. */
+/**
+ * Builds PDF-grounded chat with optional secondary graph context and scoped web search.
+ *
+ * @param graph - Complete ready graph only in Graph mode; undefined in Text mode or on graph failure.
+ */
 export function chatSkill(
   document: CanonicalDocument,
   messages: readonly AgentMessage[],
-  input: string
+  input: string,
+  graph: KnowledgeGraph | undefined
 ): Effect.Effect<AgentRequest, PdfPromptRenderError> {
   return renderPrompt("./chat", {
-    pdfDocument: formatPdfPages(document, document.pages)
+    pdfDocument: formatPdfPages(document, document.pages),
+    knowledgeGraph: graph === undefined ? undefined : JSON.stringify(graph)
   }).pipe(Effect.map((instructions) => ({
     input,
     messages,

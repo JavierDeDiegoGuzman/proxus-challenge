@@ -15,6 +15,10 @@ import {
   type CanonicalDocumentRepositoryError
 } from "../../documents/canonical-document-repository.ts";
 import {
+  KnowledgeGraphRepository,
+  type KnowledgeGraphRepository as KnowledgeGraphRepositoryType
+} from "../../documents/knowledge-graph-repository.ts";
+import {
   InvalidPdfSelection,
   resolvePdfSelection
 } from "./pdf-context.ts";
@@ -67,6 +71,7 @@ function streamAgentOutput(
 /** Creates the PDF assistant orchestration service with deterministic, injectable dependencies. */
 export function makePdfAssistantService(options: {
   readonly documents: CanonicalDocumentRepositoryType;
+  readonly graphs: Pick<KnowledgeGraphRepositoryType, "get">;
   readonly agent: AgentServiceType;
 }): PdfAssistantService {
   /** Selects exactly one task skill from the validated task discriminator. */
@@ -90,10 +95,22 @@ export function makePdfAssistantService(options: {
     streamTask: (request) => taskRequest(request).pipe(
       Effect.map((agentRequest) => streamAgentOutput(options.agent, agentRequest))
     ),
-    streamChat: (request) => options.documents.get(request.contentHash).pipe(
-      Effect.flatMap((document) => chatSkill(document, request.messages, request.input)),
-      Effect.map((agentRequest) => streamAgentOutput(options.agent, agentRequest))
-    )
+    streamChat: (request) => Effect.gen(function* () {
+      const document = yield* options.documents.get(request.contentHash);
+      const graph = request.contextMode === "graph"
+        ? yield* options.graphs.get(request.contentHash).pipe(Effect.match({
+          onFailure: () => undefined,
+          onSuccess: (readyGraph) => readyGraph
+        }))
+        : undefined;
+      const agentRequest = yield* chatSkill(
+        document,
+        request.messages,
+        request.input,
+        graph
+      );
+      return streamAgentOutput(options.agent, agentRequest);
+    })
   };
 }
 
@@ -101,7 +118,8 @@ export const PdfAssistantServiceLive = Layer.effect(
   PdfAssistantService,
   Effect.gen(function* () {
     const documents = yield* CanonicalDocumentRepository;
+    const graphs = yield* KnowledgeGraphRepository;
     const agent = yield* AgentService;
-    return makePdfAssistantService({ documents, agent });
+    return makePdfAssistantService({ documents, graphs, agent });
   })
 );

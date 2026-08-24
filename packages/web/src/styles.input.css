@@ -379,6 +379,10 @@
     grid-template-columns: minmax(0, 1fr) minmax(26rem, 2fr) minmax(0, 1fr);
   }
 
+  .workspace-grid[data-view="graph"] {
+    grid-template-columns: minmax(14rem, 1fr) minmax(28rem, 2fr);
+  }
+
   .workspace-spacer {
     min-width: 0;
     background: #f3f7f6;
@@ -432,13 +436,47 @@
     font-weight: 600;
   }
 
-  .workspace-header > span {
+  .workspace-header-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .workspace-page-count {
     border-radius: 999px;
     background: #eaf0f6;
     padding: 0.28rem 0.55rem;
     color: #405d78;
     font-size: 0.66rem;
     font-weight: 700;
+  }
+
+  .workspace-mode-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border: 1px solid #c9d8d6;
+    border-radius: 0.7rem;
+    background: #f3f7f6;
+    padding: 0.18rem;
+  }
+
+  .workspace-mode-switch button {
+    min-width: 4.2rem;
+    cursor: pointer;
+    border: 0;
+    border-radius: 0.5rem;
+    background: transparent;
+    padding: 0.42rem 0.7rem;
+    color: #52606d;
+    font-size: 0.72rem;
+    font-weight: 700;
+  }
+
+  .workspace-mode-switch button.is-active {
+    background: #fff;
+    color: #2f6f73;
+    box-shadow: 0 1px 5px rgb(31 41 55 / 10%);
   }
 
   .panel-collapse,
@@ -587,6 +625,333 @@
   .chat-composer button svg {
     width: 1.1rem;
     height: 1.1rem;
+  }
+
+  .graph-panel {
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    background: #f3f7f6;
+  }
+
+  .graph-state {
+    place-items: center;
+    align-content: center;
+    grid-template-rows: none;
+    padding: 2rem;
+    text-align: center;
+  }
+
+  .graph-state h2 {
+    margin: 1rem 0 0.35rem;
+    color: #27333e;
+    font-size: 1.15rem;
+  }
+
+  .graph-state p {
+    max-width: 28rem;
+    margin: 0;
+    color: #52606d;
+    line-height: 1.55;
+  }
+
+  .graph-state .primary-button {
+    margin-top: 1.1rem;
+  }
+
+  .graph-spinner {
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 3px solid #cddedc;
+    border-top-color: #2f6f73;
+    border-radius: 999px;
+    animation: graph-spin 900ms linear infinite;
+  }
+
+  .graph-failed-icon {
+    display: grid;
+    width: 2.7rem;
+    height: 2.7rem;
+    place-items: center;
+    border-radius: 999px;
+    background: #f8e9e9;
+    color: #a23b3b;
+    font-weight: 800;
+  }
+
+  @keyframes graph-spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .graph-toolbar {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border-bottom: 1px solid #dbe5e3;
+    background: #fff;
+    padding: 0.7rem 1rem;
+  }
+
+  .graph-filters,
+  .graph-zoom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .graph-filters button,
+  .graph-zoom button {
+    min-height: 2rem;
+    cursor: pointer;
+    border: 1px solid #cbd8d6;
+    border-radius: 0.55rem;
+    background: #fff;
+    color: #52606d;
+    font-size: 0.7rem;
+    font-weight: 700;
+  }
+
+  .graph-filters button {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.55rem;
+    opacity: 0.58;
+  }
+
+  .graph-filters button.is-active {
+    border-color: #86aaa7;
+    background: #f7faf9;
+    color: #273f42;
+    opacity: 1;
+  }
+
+  .graph-filter-shape {
+    display: inline-block;
+    width: 0.8rem;
+    height: 0.8rem;
+    flex: none;
+    border: 1.5px solid #52606d;
+  }
+
+  .graph-filter-shape.shape-person {
+    border-radius: 999px;
+  }
+
+  .graph-filter-shape.shape-place {
+    transform: rotate(45deg) scale(0.8);
+  }
+
+  .graph-filter-shape.shape-entity {
+    border-radius: 0.2rem;
+  }
+
+  .graph-filter-shape.shape-concept {
+    clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  }
+
+  .graph-zoom button {
+    min-width: 2rem;
+    padding: 0.35rem 0.5rem;
+  }
+
+  .graph-zoom button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  .graph-zoom span {
+    min-width: 3rem;
+    color: #52606d;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .graph-workspace {
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(13rem, 17rem);
+  }
+
+  .graph-canvas-scroll {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    background-color: #f7faf9;
+    background-image: radial-gradient(#cfdbd9 0.7px, transparent 0.7px);
+    background-size: 18px 18px;
+    padding: 1rem;
+  }
+
+  .graph-canvas {
+    display: block;
+    min-width: 20rem;
+    height: auto;
+    margin: auto;
+    overflow: visible;
+  }
+
+  .graph-edge line,
+  .graph-edge path {
+    fill: none;
+    stroke: #64727d;
+    stroke-width: 1.7;
+  }
+
+  .graph-edge text {
+    fill: #52606d;
+    stroke: #f7faf9;
+    stroke-width: 5px;
+    paint-order: stroke;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    text-anchor: middle;
+  }
+
+  .graph-node {
+    cursor: pointer;
+    outline: none;
+  }
+
+  .graph-node text {
+    fill: #27333e;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 12px;
+    font-weight: 750;
+    pointer-events: none;
+  }
+
+  .graph-node:hover .graph-node-glyph :is(circle, polygon, rect),
+  .graph-node:focus-visible .graph-node-glyph :is(circle, polygon, rect),
+  .graph-node.is-selected .graph-node-glyph :is(circle, polygon, rect) {
+    stroke-width: 4;
+    filter: drop-shadow(0 4px 5px rgb(31 41 55 / 16%));
+  }
+
+  .graph-inspector {
+    min-width: 0;
+    overflow-y: auto;
+    border-left: 1px solid #dbe5e3;
+    background: #fff;
+    padding: 1.1rem;
+  }
+
+  .graph-inspector h2 {
+    margin: 0.2rem 0 0.6rem;
+    color: #27333e;
+    font-size: 1.05rem;
+  }
+
+  .graph-inspector > p,
+  .graph-inspector section p,
+  .graph-inspector li {
+    color: #52606d;
+    font-size: 0.75rem;
+    line-height: 1.5;
+  }
+
+  .graph-inspector section {
+    margin-top: 1rem;
+    border-top: 1px solid #e3ebe9;
+    padding-top: 0.85rem;
+  }
+
+  .graph-inspector h3 {
+    margin: 0 0 0.45rem;
+    color: #33404c;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .graph-inspector ul {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    gap: 0.45rem;
+    list-style: none;
+  }
+
+  .graph-inspector dl,
+  .graph-inspector dd {
+    margin: 0;
+  }
+
+  .graph-inspector dl > div {
+    display: grid;
+    grid-template-columns: minmax(4rem, 0.7fr) minmax(0, 1fr);
+    gap: 0.5rem;
+    border-bottom: 1px solid #edf2f1;
+    padding: 0.35rem 0;
+    font-size: 0.72rem;
+  }
+
+  .graph-inspector dt {
+    color: #52606d;
+    font-weight: 700;
+  }
+
+  .graph-inspector dd {
+    overflow-wrap: anywhere;
+    color: #27333e;
+  }
+
+  .graph-legend {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+    border-top: 1px solid #dbe5e3;
+    background: #fff;
+    padding: 0.55rem 1rem;
+    color: #52606d;
+    font-size: 0.68rem;
+    font-weight: 650;
+  }
+
+  .graph-legend > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .graph-node-glyph {
+    flex: none;
+    overflow: visible;
+  }
+
+  .graph-direction i {
+    color: #4f6f8f;
+    font-size: 1rem;
+    font-style: normal;
+  }
+
+  .graph-empty {
+    display: grid;
+    min-height: 100%;
+    place-content: center;
+    color: #52606d;
+    text-align: center;
+  }
+
+  .graph-empty h2 {
+    margin: 0 0 0.3rem;
+    color: #33404c;
+    font-size: 1rem;
+  }
+
+  .graph-empty p {
+    margin: 0;
+    font-size: 0.76rem;
   }
 
   .pdf-panel {
@@ -1359,6 +1724,10 @@
     flex-direction: column;
   }
 
+  .workspace-grid[data-view="graph"] {
+    display: flex;
+  }
+
   .workspace-spacer {
     display: none;
   }
@@ -1378,6 +1747,23 @@
     order: 2;
     min-height: 70vh;
     flex: 1 0 70vh;
+  }
+
+  .graph-panel {
+    order: 2;
+    min-height: 70vh;
+    flex: 1 0 70vh;
+  }
+
+  .graph-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(30rem, 1fr) auto;
+  }
+
+  .graph-inspector {
+    max-height: 18rem;
+    border-top: 1px solid #dbe5e3;
+    border-left: 0;
   }
 
   .notes-panel {
@@ -1423,6 +1809,19 @@
   .workspace-header {
     padding-right: 1rem;
     padding-left: 4.5rem;
+  }
+
+  .workspace-header-actions {
+    gap: 0.4rem;
+  }
+
+  .workspace-mode-switch button {
+    min-width: 3.5rem;
+    padding-inline: 0.45rem;
+  }
+
+  .workspace-page-count {
+    display: none;
   }
 
   .document-scroll {
