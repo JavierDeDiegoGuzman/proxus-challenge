@@ -1,4 +1,4 @@
-"""Typed HTTP contracts for canonical structured PDF extraction."""
+"""Typed HTTP contracts for canonical PDF extraction and knowledge graphs."""
 
 from typing import Annotated, Literal
 
@@ -116,6 +116,66 @@ class DocumentExtractionResult(ApiModel):
     analysis_document: str
 
 
+GraphNodeType = Literal["person", "place", "entity", "concept"]
+
+
+class GraphProvenance(ApiModel):
+    """Locate a graph node in the source with an explicit confidence class."""
+
+    page_numbers: list[int] = Field(default_factory=list)
+    match: Literal["verbatim", "approximate", "unresolved"] = "unresolved"
+
+
+class KnowledgeGraphNode(ApiModel):
+    """Represent one semantically important item using a fixed node taxonomy."""
+
+    id: str
+    type: GraphNodeType
+    name: str
+    aliases: list[str] = Field(default_factory=list)
+    description: str | None = None
+    properties: dict[str, str] = Field(default_factory=dict)
+    provenance: GraphProvenance = Field(default_factory=GraphProvenance)
+
+
+class KnowledgeGraphEdge(ApiModel):
+    """Represent one directed, document-specific action between known nodes."""
+
+    id: str
+    source: str
+    target: str
+    predicate: str
+    label: str
+
+
+class RelationDefinition(ApiModel):
+    """Describe one dynamically induced relationship allowed for this document."""
+
+    predicate: str
+    label: str
+    source_type: GraphNodeType
+    target_type: GraphNodeType
+    description: str
+
+
+class KnowledgeGraph(ApiModel):
+    """Expose the application-owned graph contract independently of Docling Graph."""
+
+    schema_version: Literal[1] = 1
+    generation_version: Literal[1] = 1
+    content_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    relations: list[RelationDefinition]
+    nodes: list[KnowledgeGraphNode]
+    edges: list[KnowledgeGraphEdge]
+
+
+class GraphExtractionRequest(ApiModel):
+    """Carry a stored Docling document to the private graph extraction endpoint."""
+
+    content_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    analysis_document: str
+
+
 class ApiError(ApiModel):
     """Expose a machine-readable failure without leaking processor internals."""
 
@@ -126,6 +186,8 @@ class ApiError(ApiModel):
         "PDF_NO_SELECTABLE_TEXT",
         "PDF_PASSWORD_PROTECTED",
         "PDF_EXTRACTION_FAILED",
+        "GRAPH_TEMPLATE_FAILED",
+        "GRAPH_EXTRACTION_FAILED",
     ]
     message: str
     details: dict[str, str | int] = Field(default_factory=dict)

@@ -1,4 +1,4 @@
-"""FastAPI entrypoint for synchronous canonical PDF extraction."""
+"""FastAPI entrypoint for canonical PDF and knowledge graph extraction."""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -9,7 +9,14 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from .document_service import MAX_PDF_BYTES, DocumentProcessingError, DocumentProcessor
-from .models import ApiError, DocumentExtractionResult, HealthResponse
+from .graph_service import GraphProcessingError, GraphProcessor
+from .models import (
+    ApiError,
+    DocumentExtractionResult,
+    GraphExtractionRequest,
+    HealthResponse,
+    KnowledgeGraph,
+)
 
 ERROR_STATUS = {
     "INVALID_PDF": 400,
@@ -20,11 +27,17 @@ ERROR_STATUS = {
     "PDF_EXTRACTION_FAILED": 500,
 }
 
+GRAPH_ERROR_STATUS = {
+    "GRAPH_TEMPLATE_FAILED": 422,
+    "GRAPH_EXTRACTION_FAILED": 500,
+}
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Create and reuse one document processor for the lifetime of the process."""
+    """Create and reuse stateless document and graph processors for the process lifetime."""
     app.state.document_processor = DocumentProcessor()
+    app.state.graph_processor = GraphProcessor()
     yield
 
 
@@ -40,6 +53,19 @@ async def handle_document_error(
     body = ApiError(code=error.code, message=error.message)
     return JSONResponse(
         status_code=ERROR_STATUS[error.code],
+        content=body.model_dump(by_alias=True),
+    )
+
+
+@app.exception_handler(GraphProcessingError)
+async def handle_graph_error(
+    _request: Request,
+    error: GraphProcessingError,
+) -> JSONResponse:
+    """Translate graph failures without exposing prompts, provider data, or stack traces."""
+    body = ApiError(code=error.code, message=error.message)
+    return JSONResponse(
+        status_code=GRAPH_ERROR_STATUS[error.code],
         content=body.model_dump(by_alias=True),
     )
 
@@ -63,3 +89,13 @@ async def extract_document(
 
     processor: DocumentProcessor = request.app.state.document_processor
     return await run_in_threadpool(processor.extract, pdf_bytes)
+
+
+@app.post("/v1/graphs/extract", response_model=KnowledgeGraph)
+async def extract_graph(
+    request: Request,
+    extraction: GraphExtractionRequest,
+) -> KnowledgeGraph:
+    """Extract a graph from stored Docling analysis outside the asynchronous event loop."""
+    processor: GraphProcessor = request.app.state.graph_processor
+    return await run_in_threadpool(processor.extract, extraction)

@@ -5,7 +5,9 @@ description = "Canonical PDF text extraction service for Proxus"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "docling",
+    "docling-graph",
     "fastapi",
+    "networkx",
     "python-multipart",
     "torch",
     "torchvision",

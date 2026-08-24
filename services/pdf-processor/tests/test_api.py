@@ -2,12 +2,14 @@
 
 import hashlib
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from docling_core.types.doc import DoclingDocument
 from fastapi.testclient import TestClient
 
 from proxus_document_processor.main import app
+from proxus_document_processor.models import KnowledgeGraph
 
 from .pdf_factory import make_image_only_pdf, make_text_pdf
 
@@ -160,3 +162,43 @@ def test_rejects_non_pdf_bytes(client: TestClient) -> None:
         "message": "The uploaded file is not a valid PDF.",
         "details": {},
     }
+
+
+def test_extracts_graph_through_private_json_contract(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WHAT: Verifies that POST /v1/graphs/extract accepts the private stored-analysis envelope
+    and serializes an application-owned knowledge graph without multipart PDF bytes.
+
+    HOW:
+    1. Replaces the lifespan graph processor with a deterministic double to prevent live model use.
+    2. Sends a valid content hash and opaque analysis string as camelCase JSON fields.
+    3. Verifies HTTP 200 and the graph schema/generation versions.
+    4. Verifies the content hash crosses the endpoint unchanged and the empty graph uses the public
+       camelCase contract.
+    """
+    monkeypatch.setattr(app.state, "graph_processor", _FakeGraphProcessor())
+
+    response = client.post(
+        "/v1/graphs/extract",
+        json={"contentHash": "b" * 64, "analysisDocument": "opaque-analysis"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "schemaVersion": 1,
+        "generationVersion": 1,
+        "contentHash": "b" * 64,
+        "relations": [],
+        "nodes": [],
+        "edges": [],
+    }
+
+
+class _FakeGraphProcessor:
+    """Return an empty graph for private HTTP contract testing."""
+
+    def extract(self, request: Any) -> KnowledgeGraph:
+        """Echo the validated request hash into a deterministic empty graph."""
+        return KnowledgeGraph(content_hash=request.content_hash, relations=[], nodes=[], edges=[])
