@@ -4,6 +4,7 @@ import hashlib
 from collections.abc import Iterator
 
 import pytest
+from docling_core.types.doc import DoclingDocument
 from fastapi.testclient import TestClient
 
 from proxus_document_processor.main import app
@@ -43,9 +44,9 @@ def test_extracts_normal_text_pdf(client: TestClient) -> None:
     1. Builds a deterministic PDF fixture containing the selectable text "Hello from Proxus".
     2. Uploads it as the sole multipart file to /v1/documents/extract with PDF metadata.
     3. Runs extraction through the real shared Docling converter initialized by the app lifespan.
-    4. Verifies HTTP 200, schema version 2, one canonical page, and preservation of the expected
-       text through the layout model's structured text block.
-    5. Verifies that contentHash is SHA-256 of the raw fixture bytes and offsets declare UTF-16.
+    4. Verifies the private response separates the canonical document from its opaque analysis.
+    5. Verifies schema version 2, one page, expected text, byte-derived hash, and UTF-16 offsets.
+    6. Validates the analysis string back into a DoclingDocument without retaining the PDF bytes.
     """
     pdf_bytes = make_text_pdf(["Hello from Proxus"])
 
@@ -57,13 +58,17 @@ def test_extracts_normal_text_pdf(client: TestClient) -> None:
     # The hash assertion proves identity comes from uploaded bytes, not normalized extracted text.
     assert response.status_code == 200
     body = response.json()
-    assert body["schemaVersion"] == 2
-    assert body["pageCount"] == 1
-    assert "Hello from Proxus" in body["text"]
-    assert body["pages"][0]["blocks"][0]["type"] in {"heading", "paragraph"}
-    assert "text" not in body["pages"][0]
-    assert body["contentHash"] == hashlib.sha256(pdf_bytes).hexdigest()
-    assert body["offsetEncoding"] == "utf-16"
+    document = body["document"]
+    assert document["schemaVersion"] == 2
+    assert document["pageCount"] == 1
+    assert "Hello from Proxus" in document["text"]
+    assert document["pages"][0]["blocks"][0]["type"] in {"heading", "paragraph"}
+    assert "text" not in document["pages"][0]
+    assert document["contentHash"] == hashlib.sha256(pdf_bytes).hexdigest()
+    assert document["offsetEncoding"] == "utf-16"
+    analysis = DoclingDocument.model_validate_json(body["analysisDocument"])
+    assert analysis.name == "document"
+    assert analysis.pages
 
 
 def test_rejects_pdf_above_page_limit(client: TestClient) -> None:
@@ -105,7 +110,7 @@ def test_preserves_empty_page_when_document_has_text(client: TestClient) -> None
 
     assert response.status_code == 200
     # Equal offsets encode an empty page without removing its position from the document.
-    pages = response.json()["pages"]
+    pages = response.json()["document"]["pages"]
     assert len(pages) == 2
     assert pages[1]["blocks"] == []
     assert "text" not in pages[1]

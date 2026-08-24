@@ -109,6 +109,13 @@ class CanonicalDocument(ApiModel):
     pages: list[CanonicalPage]
 
 
+class DocumentExtractionResult(ApiModel):
+    """Carry the public document and opaque Docling source across the private backend boundary."""
+
+    document: CanonicalDocument
+    analysis_document: str
+
+
 class ApiError(ApiModel):
     """Expose a machine-readable failure without leaking processor internals."""
 

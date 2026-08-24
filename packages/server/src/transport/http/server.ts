@@ -10,6 +10,7 @@ import { FileArtifactRepository } from "../../infra/artifacts/file-artifact-repo
 import { OpenRouterAgentServiceLive } from "../../infra/agents/openrouter-agent-service.ts";
 import { PdfProcessorClientLive } from "../../infra/documents/pdf-processor-client.ts";
 import { FileCanonicalDocumentRepository } from "../../infra/documents/file-canonical-document-repository.ts";
+import { FileDocumentAnalysisRepository } from "../../infra/documents/file-document-analysis-repository.ts";
 import { FileMaterialRepository } from "../../infra/materials/file-material-repository.ts";
 import { PopplerPdfService } from "../../infra/materials/poppler-pdf-service.ts";
 import { HttpHandlersLive } from "./handlers.ts";
@@ -60,6 +61,7 @@ const InfraLive = Layer.mergeAll(
   ),
   FileArtifactRepository.layer(".data/artifacts"),
   FileCanonicalDocumentRepository.layer(".data/documents"),
+  FileDocumentAnalysisRepository.layer(".data/document-analysis"),
   PdfProcessorClientLive
 );
 

@@ -15,7 +15,12 @@ export interface PdfProcessorUpload {
 export interface PdfProcessorClient {
   readonly extract: (
     upload: PdfProcessorUpload
-  ) => Effect.Effect<CanonicalDocumentType, DocumentExtractionError>;
+  ) => Effect.Effect<PdfProcessorExtraction, DocumentExtractionError>;
+}
+
+export interface PdfProcessorExtraction {
+  readonly document: CanonicalDocumentType;
+  readonly analysisDocument: string;
 }
 
 export const PdfProcessorClient = Context.Service<PdfProcessorClient>(
@@ -33,6 +38,11 @@ const processorUnavailable: DocumentExtractionError = {
   message: "The PDF processing service is unavailable.",
   details: {}
 };
+
+const ProcessorExtraction = Schema.Struct({
+  document: CanonicalDocument,
+  analysisDocument: Schema.String
+});
 
 const expectedStatusByCode = {
   INVALID_PDF: 400,
@@ -75,7 +85,7 @@ export function makePdfProcessorClient(options: PdfProcessorClientOptions): PdfP
       const body = yield* readResponseJson(response);
 
       if (response.ok) {
-        return yield* Schema.decodeUnknownEffect(CanonicalDocument)(body).pipe(
+        return yield* Schema.decodeUnknownEffect(ProcessorExtraction)(body).pipe(
           Effect.mapError(() => processorUnavailable)
         );
       }

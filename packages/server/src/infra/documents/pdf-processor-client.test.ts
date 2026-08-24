@@ -45,19 +45,25 @@ test("forwards one PDF and decodes the canonical document", async () => {
     // Capture the multipart boundary values before returning the deterministic upstream response.
     received.url = String(input);
     received.file = (init?.body as FormData).get("file") as File;
-    return new Response(JSON.stringify(canonicalDocument), {
+    return new Response(JSON.stringify({
+      document: canonicalDocument,
+      analysisDocument: '{"schema_name":"DoclingDocument"}'
+    }), {
       status: 200,
       headers: { "content-type": "application/json" }
     });
   }) as typeof fetch);
 
-  const document = await Effect.runPromise(client.extract({
+  const extraction = await Effect.runPromise(client.extract({
     bytes: new TextEncoder().encode("pdf bytes"),
     fileName: "notes.pdf",
     contentType: "application/pdf"
   }));
 
-  assert.deepEqual(document, canonicalDocument);
+  assert.deepEqual(extraction, {
+    document: canonicalDocument,
+    analysisDocument: '{"schema_name":"DoclingDocument"}'
+  });
   assert.equal(received.url, "http://processor.test/v1/documents/extract");
   assert.equal(received.file?.name, "notes.pdf");
   assert.equal(received.file?.type, "application/pdf");

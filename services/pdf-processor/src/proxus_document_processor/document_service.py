@@ -37,6 +37,7 @@ from .models import (
     CanonicalParagraphBlock,
     CanonicalTableBlock,
     CanonicalTableCell,
+    DocumentExtractionResult,
 )
 
 MiB = 1024 * 1024
@@ -317,8 +318,8 @@ class DocumentProcessor:
         self.max_pdf_bytes = max_pdf_bytes
         self._conversion_lock = Lock()
 
-    def extract(self, pdf_bytes: bytes) -> CanonicalDocument:
-        """Validate and convert raw PDF bytes into the canonical public representation."""
+    def extract(self, pdf_bytes: bytes) -> DocumentExtractionResult:
+        """Convert PDF bytes once and return canonical output plus its reusable Docling source."""
         if len(pdf_bytes) > self.max_pdf_bytes:
             raise DocumentProcessingError(
                 "PDF_TOO_LARGE",
@@ -347,10 +348,15 @@ class DocumentProcessor:
             ) from error
 
         self._raise_for_failed_conversion(result)
-        return build_canonical_document(
-            result.document,
-            result.input.page_count,
-            hashlib.sha256(pdf_bytes).hexdigest(),
+        content_hash = hashlib.sha256(pdf_bytes).hexdigest()
+        return DocumentExtractionResult(
+            document=build_canonical_document(
+                result.document,
+                result.input.page_count,
+                content_hash,
+            ),
+            # The private source preserves structure for graph extraction without retaining the PDF.
+            analysis_document=result.document.model_dump_json(by_alias=True),
         )
 
     def _raise_for_failed_conversion(self, result: ConversionResult) -> None:

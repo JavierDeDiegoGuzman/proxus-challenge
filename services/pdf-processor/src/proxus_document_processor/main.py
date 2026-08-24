@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from .document_service import MAX_PDF_BYTES, DocumentProcessingError, DocumentProcessor
-from .models import ApiError, CanonicalDocument, HealthResponse
+from .models import ApiError, DocumentExtractionResult, HealthResponse
 
 ERROR_STATUS = {
     "INVALID_PDF": 400,
@@ -50,11 +50,11 @@ async def health() -> HealthResponse:
     return HealthResponse()
 
 
-@app.post("/v1/documents/extract", response_model=CanonicalDocument)
+@app.post("/v1/documents/extract", response_model=DocumentExtractionResult)
 async def extract_document(
     request: Request,
     file: Annotated[UploadFile, File(description="One PDF document")],
-) -> CanonicalDocument:
+) -> DocumentExtractionResult:
     """Read one bounded upload and extract it outside the asynchronous event loop."""
     try:
         pdf_bytes = await file.read(MAX_PDF_BYTES + 1)

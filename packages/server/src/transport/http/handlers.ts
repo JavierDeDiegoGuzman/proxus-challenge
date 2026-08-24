@@ -6,6 +6,7 @@ import { ArtifactRepository, type Artifact } from "../../domain/artifacts/artifa
 import { MaterialRepository } from "../../domain/materials/material.ts";
 import { PdfProcessorClient } from "../../infra/documents/pdf-processor-client.ts";
 import { CanonicalDocumentRepository } from "../../domain/documents/canonical-document-repository.ts";
+import { DocumentAnalysisRepository } from "../../domain/documents/document-analysis-repository.ts";
 
 export const TutorHttpHandlers = HttpApiBuilder.group(
   ProxusApi,
@@ -69,6 +70,7 @@ export const DocumentsHttpHandlers = HttpApiBuilder.group(
     const fileSystem = yield* FileSystem.FileSystem;
     const pdfProcessor = yield* PdfProcessorClient;
     const documents = yield* CanonicalDocumentRepository;
+    const analyses = yield* DocumentAnalysisRepository;
 
     return handlers.handle("extract", ({ payload }) =>
       fileSystem.readFile(payload.file.path).pipe(
@@ -82,13 +84,24 @@ export const DocumentsHttpHandlers = HttpApiBuilder.group(
           fileName: payload.file.name,
           contentType: payload.file.contentType
         })),
-        Effect.tap((document) => documents.save(document).pipe(
+        Effect.tap(({ document, analysisDocument }) => analyses.save(
+          document.contentHash,
+          analysisDocument
+        ).pipe(
           Effect.mapError(() => ({
             code: "PDF_DOCUMENT_STORAGE_UNAVAILABLE" as const,
             message: "The extracted PDF could not be stored.",
             details: {}
           }))
-        ))
+        )),
+        Effect.tap(({ document }) => documents.save(document).pipe(
+          Effect.mapError(() => ({
+            code: "PDF_DOCUMENT_STORAGE_UNAVAILABLE" as const,
+            message: "The extracted PDF could not be stored.",
+            details: {}
+          }))
+        )),
+        Effect.map(({ document }) => document)
       )
     );
   })
