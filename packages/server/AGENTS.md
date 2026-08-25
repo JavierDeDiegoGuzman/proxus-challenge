@@ -73,8 +73,9 @@ web
 
 - Keep the processor adapter under `src/infra/documents`.
 - Use one small Effect service for composition and deterministic tests; do not create a parallel domain repository for the synchronous proxy.
-- Configure the base URL with `PDF_PROCESSOR_URL`, defaulting to `http://127.0.0.1:8000`.
-- Configure the request timeout with `PDF_PROCESSOR_TIMEOUT_MS`, defaulting to `120000`.
+- Configure the base URL with `TYPESCRIPT_BACKEND_PDF_PROCESSOR_URL`, defaulting to `http://127.0.0.1:8000`.
+- Configure extraction with `TYPESCRIPT_BACKEND_PDF_EXTRACTION_TIMEOUT_MS`, defaulting to `120000`.
+- Configure graph extraction with `TYPESCRIPT_BACKEND_PDF_GRAPH_TIMEOUT_MS`, defaulting to `600000`.
 - Do not retry extraction automatically.
 
 ## Error semantics

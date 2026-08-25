@@ -10,6 +10,10 @@
 
 - Reduced graph clutter by revealing relationship labels and node details only during interaction.
 
+### Removed
+
+- Removed the three pre-created example projects so new sessions start with an empty project list.
+
 ## 4.0.1 - 2026-08-25
 
 ### Fixed
@@ -23,6 +27,36 @@
 
 - Removed the unused standalone tutor API and browser client in favor of the PDF assistant.
 
+## 3.4.1 - 2026-08-25
+
+### Changed
+
+- Made knowledge-graph status reads side-effect free so generation starts only after upload or explicit retry.
+
+### Fixed
+
+- Honored the configured graph timeout beyond the HTTP client's implicit five-minute limit.
+
+## 3.4.0 - 2026-08-25
+
+### Added
+
+- Added pointer and keyboard repositioning for graph nodes with live edge updates.
+
+### Fixed
+
+- Enforced the exact one-third Chat and two-thirds Graph desktop layout.
+
+## 3.3.0 - 2026-08-25
+
+### Changed
+
+- Generated comprehensive study relationships after node extraction and rejected disconnected or duplicate graph output.
+
+### Fixed
+
+- Prevented document-wide relationship synthesis from being truncated by the graph library's generic output limit.
+
 ## 3.2.3 - 2026-08-25
 
 ### Fixed
@@ -34,6 +68,39 @@
 ### Fixed
 
 - Allowed generated graph entity models to validate independently during dense extraction.
+
+## 3.2.1 - 2026-08-25
+
+### Fixed
+
+- Made knowledge-graph structured outputs compatible with strict OpenRouter providers.
+
+## 3.2.0 - 2026-08-25
+
+### Added
+
+- Added independent reasoning-effort configuration for backend and PDF graph model requests.
+
+### Changed
+
+- Switched PDF knowledge-graph generation to chunked dense extraction.
+
+## 3.1.3 - 2026-08-25
+
+### Changed
+
+- Reduced LLM output variability by applying a low temperature to every model request.
+
+### Fixed
+
+- Allowed the unprivileged PDF processor to cache required model artifacts.
+- Centered the Text/Graph selector across the workspace header.
+
+## 3.1.2 - 2026-08-24
+
+### Fixed
+
+- Isolated TypeScript backend, web, and PDF processor runtime configuration with explicit environment-variable names.
 
 ## 3.1.1 - 2026-08-24
 

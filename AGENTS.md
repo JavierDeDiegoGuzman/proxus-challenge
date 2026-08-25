@@ -153,15 +153,21 @@ pnpm --filter @proxus/server run typecheck
 ## PDF-processor microservice
 
 - A dockerized Python PDF-processor microservice lives in `services/pdf-processor`.
-- The TypeScript backend reaches it through `PDF_PROCESSOR_URL`; it must remain private to the backend and does not expose browser CORS.
+- The TypeScript backend reaches it through `TYPESCRIPT_BACKEND_PDF_PROCESSOR_URL`; it must remain private to the backend and does not expose browser CORS.
 
 ## AI / local config
 
+- Every LLM request must use a fixed low temperature of `0.1` to minimize output variability.
 - `.env` lives at repo root.
-- `OPENROUTER_API_KEY` is required for the server to start.
-- `OPENROUTER_MODEL` selects the model and defaults to `openrouter/free` for development.
-- `OPENROUTER_TIMEOUT_MS` bounds model requests and defaults to `120000`.
-- `PDF_PROCESSOR_URL` configures the internal processor base URL and defaults to `http://127.0.0.1:8000`.
-- `PDF_PROCESSOR_TIMEOUT_MS` bounds one synchronous extraction request and defaults to `120000`.
+- `TYPESCRIPT_BACKEND_PORT`, `PDF_PROCESSOR_PORT`, and `WEB_DEV_SERVER_PORT` configure independent listeners.
+- `TYPESCRIPT_BACKEND_OPENROUTER_API_KEY` is required for the server to start.
+- `TYPESCRIPT_BACKEND_OPENROUTER_MODEL` selects the backend model and defaults to `openrouter/free` for development.
+- `TYPESCRIPT_BACKEND_OPENROUTER_TIMEOUT_MS` bounds backend model requests and defaults to `120000`.
+- `TYPESCRIPT_BACKEND_PDF_PROCESSOR_URL` configures the private processor base URL and defaults to `http://127.0.0.1:8000`.
+- `TYPESCRIPT_BACKEND_PDF_EXTRACTION_TIMEOUT_MS` bounds synchronous extraction and defaults to `120000`.
+- `TYPESCRIPT_BACKEND_PDF_GRAPH_TIMEOUT_MS` bounds background graph extraction and defaults to `600000`.
+- `PDF_PROCESSOR_OPENROUTER_API_KEY` and `PDF_PROCESSOR_OPENROUTER_MODEL` configure only Docling Graph.
+- `PDF_PROCESSOR_HOST`, `PDF_PROCESSOR_MAX_PAGES`, and `PDF_PROCESSOR_MAX_BYTES` configure only the Python service.
+- `WEB_TYPESCRIPT_BACKEND_URL` configures only the Vite development proxy.
 - Poppler commands `pdfinfo` and `pdftoppm` are required for the server to start.
 - Local runtime data lives under `packages/server/.data` and must not be committed.

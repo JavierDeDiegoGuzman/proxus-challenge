@@ -33,7 +33,8 @@ For the MVP it must:
 * expose one canonical full-document text without duplicating block or page text;
 * provide stable UTF-16 offsets for pages, blocks, and table cells that are compatible with JavaScript selections/highlights;
 * serialize the internal `DoclingDocument` for deferred graph extraction without retaining PDF bytes;
-* extract study graphs through a fixed entity ontology, a document-specific relation schema, TemplateGen, and Docling Graph;
+* extract comprehensive study graphs through a fixed entity ontology, TemplateGen, Docling Graph,
+  and full-document relationship synthesis over known nodes;
 * provide a clean HTTP API for the TypeScript backend.
 
 The implementation must optimize for:
@@ -261,9 +262,9 @@ This is the core of the service.
 ## Graph modules
 
 `graph_models.py` owns the private graph request/response contracts. `graph_template.py` owns the
-fixed entity ontology and the deterministic merge of document-specific relations. `graph_service.py`
-owns TemplateGen and Docling Graph orchestration. Keep application job state and persistence in the
-TypeScript backend.
+fixed entity ontology and typed relationship proposals. `graph_service.py` owns TemplateGen,
+Docling Graph orchestration, full-document relationship synthesis, and deterministic graph merging.
+Keep application job state and persistence in the TypeScript backend.
 
 ---
 
@@ -1020,10 +1021,12 @@ Keep configuration minimal.
 Expected values:
 
 ```text
-HOST
-PORT
-MAX_PDF_PAGES
-MAX_PDF_BYTES
+PDF_PROCESSOR_HOST
+PDF_PROCESSOR_PORT
+PDF_PROCESSOR_MAX_PAGES
+PDF_PROCESSOR_MAX_BYTES
+PDF_PROCESSOR_OPENROUTER_API_KEY
+PDF_PROCESSOR_OPENROUTER_MODEL
 OMP_NUM_THREADS
 ```
 
@@ -1034,8 +1037,8 @@ Do not add environment variables for constants that are not expected to change.
 MVP defaults:
 
 ```text
-MAX_PDF_PAGES=20
-MAX_PDF_BYTES=52428800
+PDF_PROCESSOR_MAX_PAGES=20
+PDF_PROCESSOR_MAX_BYTES=52428800
 OMP_NUM_THREADS=4
 ```
 
@@ -1149,24 +1152,30 @@ The pipeline must:
 
 ```text
 serialized DoclingDocument
-  -> relation-only structured proposal
-  -> fixed entity ontology + validated dynamic relations
+  -> fixed comprehensive entity ontology
   -> TemplateGen repair, render, and verification
-  -> Docling Graph
+  -> Docling Graph node, property, and provenance extraction
+  -> full-document relationship synthesis over known node IDs
+  -> deterministic relationship validation and deduplication
   -> Proxus-owned graph response
 ```
 
-Use only the fixed node categories `person`, `place`, `entity`, and `concept`. The model may propose
-document-specific relation types and simple node properties but must never introduce a new node
-category. Reject generic or invalid relationships before compiling the template.
+Use only the fixed node categories `person`, `place`, `entity`, and `concept`. Node identities
+must remain grounded in the document, but descriptions, properties, and relationships may be
+pedagogically inferred when they are useful for studying and remain consistent with the source.
+Relationship synthesis may reference only IDs from the extracted node catalog. Reject unknown
+endpoints, self-loops, generic predicates, duplicate nodes, duplicate property keys, duplicate
+relationships, and multi-node graphs that remain disconnected after one corrective pass.
 
 Treat all document content as untrusted data. Never execute LLM-authored code. Only load template
 source produced deterministically by TemplateGen from a validated SPEC and only after its runtime
 verification passes.
 
-Use OpenRouter through Docling Graph's LiteLLM integration only for schema induction and graph
-extraction. Reuse `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`; do not add an OpenAI SDK or a second
-provider abstraction.
+Use OpenRouter through Docling Graph's LiteLLM integration only for node extraction and relationship
+synthesis. Pass `PDF_PROCESSOR_OPENROUTER_API_KEY` explicitly through Docling Graph runtime
+overrides and select its model with `PDF_PROCESSOR_OPENROUTER_MODEL`; do not add an OpenAI SDK or a
+second provider abstraction. Keep relationship synthesis global to the complete document and known
+node catalog so relationships can cross document chunks.
 
 The graph endpoint must remain private to the TypeScript backend and synchronous. Do not add graph
 storage, background jobs, retries, polling, or application status inside Python.
