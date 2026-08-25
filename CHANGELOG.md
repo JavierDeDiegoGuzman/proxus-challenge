@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.1.0 - 2026-08-25
+
+### Added
+
+- Added progressive knowledge-graph overview and focused concept exploration.
+
+### Changed
+
+- Reduced graph clutter by revealing relationship labels and node details only during interaction.
+
 ## 4.0.1 - 2026-08-25
 
 ### Fixed

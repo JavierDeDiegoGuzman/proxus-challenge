@@ -6,14 +6,25 @@ import type {
   KnowledgeGraphNodeType,
   KnowledgeGraphStatus
 } from "@proxus/shared";
-import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent
+} from "react";
 import {
   getKnowledgeGraphStatusAction,
   retryKnowledgeGraphAction
 } from "../domain/knowledge-graph/atoms.ts";
 import {
+  clampGraphNodePosition,
   directedLineBetween,
   layoutKnowledgeGraph,
+  selectKnowledgeGraphFocus,
+  selectKnowledgeGraphOverview,
+  type GraphPoint,
   type PositionedGraphNode
 } from "../domain/knowledge-graph/layout.ts";
 
@@ -27,7 +38,23 @@ interface GraphNodeStyle {
   readonly stroke: string;
 }
 
+interface GraphNodeDrag {
+  readonly pointerId: number;
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly originX: number;
+  readonly originY: number;
+  readonly scaleX: number;
+  readonly scaleY: number;
+  readonly moved: boolean;
+}
+
+type GraphDetailMode = "overview" | "full";
+
 const NODE_TYPES: readonly KnowledgeGraphNodeType[] = ["person", "place", "entity", "concept"];
+const OVERVIEW_NODE_LIMIT = 12;
+const FOCUS_NEIGHBOR_LIMIT = 10;
+const OVERVIEW_ZOOM = 0.8;
 const NODE_STYLES: Record<KnowledgeGraphNodeType, GraphNodeStyle> = {
   person: { label: "Person", fill: "#DCEBEA", stroke: "#2F6F73" },
   place: { label: "Place", fill: "#E5EBF4", stroke: "#4F6F8F" },
@@ -115,15 +142,35 @@ export function KnowledgeGraphWorkspace({ contentHash }: KnowledgeGraphWorkspace
   return <ReadyKnowledgeGraph graph={status.graph} />;
 }
 
-/** Renders type filters, zoomable SVG, legend, and a read-only inspector for one ready graph. */
+/** Renders progressive overview, focused exploration, and the optional complete graph. */
 function ReadyKnowledgeGraph({ graph }: { readonly graph: KnowledgeGraph }) {
+  const [detailMode, setDetailMode] = useState<GraphDetailMode>("overview");
   const [enabledTypes, setEnabledTypes] = useState<readonly KnowledgeGraphNodeType[]>(NODE_TYPES);
   const [selectedNodeId, setSelectedNodeId] = useState<string>();
-  const [zoom, setZoom] = useState(1);
-  const visibleNodes = useMemo(
+  const [zoom, setZoom] = useState(OVERVIEW_ZOOM);
+  const [movedNodes, setMovedNodes] = useState<Readonly<Record<string, GraphPoint>>>({});
+  const filteredNodes = useMemo(
     () => graph.nodes.filter((node) => enabledTypes.includes(node.type)),
     [enabledTypes, graph.nodes]
   );
+  const selectedNode = graph.nodes.find((node) => node.id === selectedNodeId);
+  const visibleNodes = useMemo(() => {
+    if (detailMode === "full") {
+      return filteredNodes;
+    }
+    if (selectedNodeId !== undefined) {
+      const focusedNodes = selectKnowledgeGraphFocus(
+        filteredNodes,
+        graph.edges,
+        selectedNodeId,
+        FOCUS_NEIGHBOR_LIMIT
+      );
+      if (focusedNodes.length > 0) {
+        return focusedNodes;
+      }
+    }
+    return selectKnowledgeGraphOverview(filteredNodes, graph.edges, OVERVIEW_NODE_LIMIT);
+  }, [detailMode, filteredNodes, graph.edges, selectedNodeId]);
   const visibleNodeIds = useMemo(
     () => new Set(visibleNodes.map((node) => node.id)),
     [visibleNodes]
@@ -134,13 +181,44 @@ function ReadyKnowledgeGraph({ graph }: { readonly graph: KnowledgeGraph }) {
     ),
     [graph.edges, visibleNodeIds]
   );
-  const layout = useMemo(() => layoutKnowledgeGraph(visibleNodes), [visibleNodes]);
-  const positions = useMemo(
-    () => new Map(layout.nodes.map((position) => [position.node.id, position])),
-    [layout.nodes]
+  const centerNodeId = detailMode === "overview"
+    ? selectedNodeId !== undefined && visibleNodeIds.has(selectedNodeId)
+      ? selectedNodeId
+      : visibleNodes[0]?.id
+    : undefined;
+  const layout = useMemo(
+    () => layoutKnowledgeGraph(visibleNodes, centerNodeId),
+    [centerNodeId, visibleNodes]
   );
-  const selectedNode = graph.nodes.find((node) => node.id === selectedNodeId);
+  const positionedNodes = useMemo(
+    () => layout.nodes.map((position) => {
+      const moved = movedNodes[position.node.id];
+      return moved === undefined
+        ? position
+        : { ...position, ...clampGraphNodePosition(moved, layout.canvasSize) };
+    }),
+    [layout, movedNodes]
+  );
+  const positions = useMemo(
+    () => new Map(positionedNodes.map((position) => [position.node.id, position])),
+    [positionedNodes]
+  );
+  const relatedNodeIds = useMemo(() => {
+    if (selectedNodeId === undefined) {
+      return undefined;
+    }
+    const related = new Set([selectedNodeId]);
+    for (const edge of visibleEdges) {
+      if (edge.source === selectedNodeId) {
+        related.add(edge.target);
+      } else if (edge.target === selectedNodeId) {
+        related.add(edge.source);
+      }
+    }
+    return related;
+  }, [selectedNodeId, visibleEdges]);
 
+  // Disabling a node type can remove the current focus, so return to the filtered overview.
   useEffect(() => {
     if (selectedNode !== undefined && !visibleNodeIds.has(selectedNode.id)) {
       setSelectedNodeId(undefined);
@@ -152,11 +230,67 @@ function ReadyKnowledgeGraph({ graph }: { readonly graph: KnowledgeGraph }) {
     setEnabledTypes((current) => current.includes(nodeType)
       ? current.filter((item) => item !== nodeType)
       : [...current, nodeType]);
+    setMovedNodes({});
+    setZoom(detailMode === "overview" ? OVERVIEW_ZOOM : 1);
+  };
+
+  /** Changes graph density while restoring a predictable unselected starting point. */
+  const changeDetailMode = (nextMode: GraphDetailMode) => {
+    setDetailMode(nextMode);
+    setSelectedNodeId(undefined);
+    setMovedNodes({});
+    setZoom(nextMode === "overview" ? OVERVIEW_ZOOM : 1);
+  };
+
+  /** Selects one node and enters its compact neighborhood from the overview. */
+  const selectNode = (nodeId: string) => {
+    setSelectedNodeId(nodeId);
+    if (detailMode === "overview") {
+      setMovedNodes({});
+      setZoom(OVERVIEW_ZOOM);
+    }
+  };
+
+  /** Closes the inspector and restores the overview layout when progressive exploration is active. */
+  const clearSelection = () => {
+    setSelectedNodeId(undefined);
+    if (detailMode === "overview") {
+      setMovedNodes({});
+      setZoom(OVERVIEW_ZOOM);
+    }
+  };
+
+  /** Moves one node while retaining the deterministic layout for every untouched node. */
+  const moveNode = (nodeId: string, point: GraphPoint) => {
+    setMovedNodes((current) => ({
+      ...current,
+      [nodeId]: clampGraphNodePosition(point, layout.canvasSize)
+    }));
+  };
+
+  /** Restores the original graph layout and zoom in one predictable action. */
+  const resetView = () => {
+    setMovedNodes({});
+    setZoom(detailMode === "overview" ? OVERVIEW_ZOOM : 1);
   };
 
   return (
     <main className="graph-panel" aria-label="PDF knowledge graph">
       <div className="graph-toolbar">
+        <div className="graph-view-switch" role="group" aria-label="Graph detail level">
+          <button
+            className={detailMode === "overview" ? "is-active" : ""}
+            type="button"
+            aria-pressed={detailMode === "overview"}
+            onClick={() => changeDetailMode("overview")}
+          >Resumen</button>
+          <button
+            className={detailMode === "full" ? "is-active" : ""}
+            type="button"
+            aria-pressed={detailMode === "full"}
+            onClick={() => changeDetailMode("full")}
+          >Ver todo</button>
+        </div>
         <div className="graph-filters" aria-label="Filter graph node types">
           {NODE_TYPES.map((nodeType) => (
             <button
@@ -189,12 +323,23 @@ function ReadyKnowledgeGraph({ graph }: { readonly graph: KnowledgeGraph }) {
             disabled={zoom >= 1.8}
             onClick={() => setZoom((current) => Math.min(1.8, current + 0.2))}
           >+</button>
-          <button type="button" onClick={() => setZoom(1)}>Reset</button>
+          <button type="button" onClick={resetView}>Reset view</button>
         </div>
       </div>
 
-      <div className="graph-workspace">
+      <div className={`graph-workspace ${selectedNode === undefined ? "" : "has-inspector"}`}>
         <div className="graph-canvas-scroll">
+          {detailMode === "overview" && selectedNode === undefined && visibleNodes.length > 0 && (
+            <div className="graph-guidance">
+              <strong>Empieza por un concepto</strong>
+              <span>Selecciona un nodo para explorar sus relaciones directas.</span>
+            </div>
+          )}
+          {detailMode === "overview" && selectedNode !== undefined && (
+            <button className="graph-back" type="button" onClick={clearSelection}>
+              ← Volver al resumen
+            </button>
+          )}
           {visibleNodes.length === 0
             ? (
                 <div className="graph-empty">
@@ -226,23 +371,48 @@ function ReadyKnowledgeGraph({ graph }: { readonly graph: KnowledgeGraph }) {
                   {visibleEdges.map((edge) => {
                     const source = positions.get(edge.source);
                     const target = positions.get(edge.target);
+                    const highlighted = selectedNodeId !== undefined
+                      && (edge.source === selectedNodeId || edge.target === selectedNodeId);
                     return source === undefined || target === undefined
                       ? null
-                      : <GraphEdge edge={edge} source={source} target={target} key={edge.id} />;
+                      : (
+                          <GraphEdge
+                            edge={edge}
+                            source={source}
+                            target={target}
+                            highlighted={highlighted}
+                            muted={selectedNodeId !== undefined && !highlighted}
+                            key={edge.id}
+                          />
+                        );
                   })}
-                  {layout.nodes.map((position) => (
+                  {positionedNodes.map((position) => (
                     <GraphNode
                       key={position.node.id}
                       position={position}
                       selected={position.node.id === selectedNodeId}
-                      onSelect={setSelectedNodeId}
+                      central={position.node.id === centerNodeId}
+                      muted={relatedNodeIds !== undefined && !relatedNodeIds.has(position.node.id)}
+                      onSelect={selectNode}
+                      onMove={moveNode}
+                      onResetPosition={(nodeId) => setMovedNodes((current) => {
+                        const { [nodeId]: _removed, ...remaining } = current;
+                        return remaining;
+                      })}
                     />
                   ))}
                 </svg>
               )}
         </div>
 
-        <GraphInspector node={selectedNode} edges={graph.edges} nodes={graph.nodes} />
+        {selectedNode !== undefined && (
+          <GraphInspector
+            node={selectedNode}
+            edges={graph.edges}
+            nodes={graph.nodes}
+            onClose={clearSelection}
+          />
+        )}
       </div>
 
       <div className="graph-legend" aria-label="Graph legend">
@@ -258,21 +428,26 @@ function ReadyKnowledgeGraph({ graph }: { readonly graph: KnowledgeGraph }) {
   );
 }
 
-/** Draws one labeled directed edge, including a compact loop for self relationships. */
+/** Draws one directed edge whose label appears only during hover or focused exploration. */
 function GraphEdge({
   edge,
   source,
-  target
+  target,
+  highlighted,
+  muted
 }: {
   readonly edge: KnowledgeGraphEdge;
   readonly source: PositionedGraphNode;
   readonly target: PositionedGraphNode;
+  readonly highlighted: boolean;
+  readonly muted: boolean;
 }) {
+  const className = `graph-edge ${highlighted ? "is-highlighted" : ""} ${muted ? "is-muted" : ""}`;
   const line = directedLineBetween(source, target);
   if (line === undefined) {
     const path = `M ${source.x} ${source.y - 43} C ${source.x + 85} ${source.y - 110}, ${source.x + 105} ${source.y + 30}, ${source.x + 45} ${source.y + 10}`;
     return (
-      <g className="graph-edge">
+      <g className={className}>
         <path d={path} markerEnd="url(#graph-arrow)" />
         <text x={source.x + 88} y={source.y - 48}>{edge.label}</text>
       </g>
@@ -280,7 +455,7 @@ function GraphEdge({
   }
 
   return (
-    <g className="graph-edge">
+    <g className={className}>
       <line {...line} markerEnd="url(#graph-arrow)" />
       <text x={(line.x1 + line.x2) / 2} y={(line.y1 + line.y2) / 2 - 8}>
         {edge.label}
@@ -293,31 +468,128 @@ function GraphEdge({
 function GraphNode({
   position,
   selected,
-  onSelect
+  central,
+  muted,
+  onSelect,
+  onMove,
+  onResetPosition
 }: {
   readonly position: PositionedGraphNode;
   readonly selected: boolean;
+  readonly central: boolean;
+  readonly muted: boolean;
   readonly onSelect: (nodeId: string) => void;
+  readonly onMove: (nodeId: string, point: GraphPoint) => void;
+  readonly onResetPosition: (nodeId: string) => void;
 }) {
   const lines = graphNodeLabel(position.node.name);
+  const dragRef = useRef<GraphNodeDrag | null>(null);
+  const [dragging, setDragging] = useState(false);
 
-  /** Selects this node with Enter or Space when its SVG group has keyboard focus. */
+  /** Starts native pointer dragging and records the rendered-to-SVG coordinate scale. */
+  const startDragging = (event: ReactPointerEvent<SVGGElement>) => {
+    if (event.button !== 0) {
+      return;
+    }
+    const svg = event.currentTarget.ownerSVGElement;
+    const bounds = svg?.getBoundingClientRect();
+    if (svg === null || bounds === undefined || bounds.width === 0 || bounds.height === 0) {
+      return;
+    }
+
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = {
+      pointerId: event.pointerId,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      originX: position.x,
+      originY: position.y,
+      scaleX: svg.viewBox.baseVal.width / bounds.width,
+      scaleY: svg.viewBox.baseVal.height / bounds.height,
+      moved: false
+    };
+    setDragging(true);
+  };
+
+  /** Updates the node in SVG coordinates while pointer capture keeps the drag uninterrupted. */
+  const dragNode = (event: ReactPointerEvent<SVGGElement>) => {
+    const drag = dragRef.current;
+    if (drag === null || drag.pointerId !== event.pointerId) {
+      return;
+    }
+    const deltaX = event.clientX - drag.clientX;
+    const deltaY = event.clientY - drag.clientY;
+    const moved = drag.moved || Math.hypot(deltaX, deltaY) >= 3;
+    dragRef.current = { ...drag, moved };
+    if (!moved) {
+      return;
+    }
+    onMove(position.node.id, {
+      x: drag.originX + deltaX * drag.scaleX,
+      y: drag.originY + deltaY * drag.scaleY
+    });
+  };
+
+  /** Ends pointer dragging, treating a stationary pointer gesture as node selection. */
+  const finishDragging = (event: ReactPointerEvent<SVGGElement>) => {
+    const drag = dragRef.current;
+    if (drag?.pointerId !== event.pointerId) {
+      return;
+    }
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    dragRef.current = null;
+    setDragging(false);
+    if (!drag.moved) {
+      onSelect(position.node.id);
+    }
+  };
+
+  /** Selects or repositions this node through its keyboard-accessible SVG group. */
   const selectWithKeyboard = (event: ReactKeyboardEvent<SVGGElement>) => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       onSelect(position.node.id);
+      return;
+    }
+    if (event.key === "Home") {
+      event.preventDefault();
+      onResetPosition(position.node.id);
+      return;
+    }
+    const movement = {
+      ArrowLeft: { x: -20, y: 0 },
+      ArrowRight: { x: 20, y: 0 },
+      ArrowUp: { x: 0, y: -20 },
+      ArrowDown: { x: 0, y: 20 }
+    }[event.key];
+    if (movement !== undefined) {
+      event.preventDefault();
+      if (!selected) {
+        onSelect(position.node.id);
+        return;
+      }
+      onMove(position.node.id, {
+        x: position.x + movement.x,
+        y: position.y + movement.y
+      });
     }
   };
 
   return (
     <g
-      className={`graph-node ${selected ? "is-selected" : ""}`}
+      className={`graph-node ${selected ? "is-selected" : ""} ${central ? "is-central" : ""} ${muted ? "is-muted" : ""} ${dragging ? "is-dragging" : ""}`}
       transform={`translate(${position.x} ${position.y})`}
       role="button"
       tabIndex={0}
-      aria-label={`${NODE_STYLES[position.node.type].label}: ${position.node.name}`}
-      onClick={() => onSelect(position.node.id)}
+      aria-label={`${NODE_STYLES[position.node.type].label}: ${position.node.name}. Drag or use arrow keys to move.`}
       onKeyDown={selectWithKeyboard}
+      onPointerDown={startDragging}
+      onPointerMove={dragNode}
+      onPointerUp={finishDragging}
+      onPointerCancel={finishDragging}
     >
       <title>{position.node.name}</title>
       <GraphNodeGlyph type={position.node.type} />
@@ -362,30 +634,28 @@ function GraphNodeGlyph({
   );
 }
 
-/** Displays immutable node details and its visible source pages without note-like editing controls. */
+/** Displays selected-node details on demand and provides an explicit close action. */
 function GraphInspector({
   node,
   edges,
-  nodes
+  nodes,
+  onClose
 }: {
-  readonly node: KnowledgeGraphNode | undefined;
+  readonly node: KnowledgeGraphNode;
   readonly edges: readonly KnowledgeGraphEdge[];
   readonly nodes: readonly KnowledgeGraphNode[];
+  readonly onClose: () => void;
 }) {
-  if (node === undefined) {
-    return (
-      <aside className="graph-inspector">
-        <p className="panel-eyebrow">Inspector</p>
-        <h2>Select a node</h2>
-        <p>Choose a shape to review its properties and relationships.</p>
-      </aside>
-    );
-  }
-
   const nodeNames = new Map(nodes.map((item) => [item.id, item.name]));
   const relationships = edges.filter((edge) => edge.source === node.id || edge.target === node.id);
   return (
     <aside className="graph-inspector" aria-live="polite">
+      <button
+        className="graph-inspector-close"
+        type="button"
+        aria-label="Cerrar detalles del nodo"
+        onClick={onClose}
+      >×</button>
       <p className="panel-eyebrow">{NODE_STYLES[node.type].label}</p>
       <h2>{node.name}</h2>
       {node.description !== null && <p>{node.description}</p>}

@@ -44,8 +44,9 @@ The layout must be fully responsive.
 The workspace has a shared header spanning Chat, PDF, and Notes. It displays `Reading`, the active PDF filename, and the actual page count extracted from the uploaded PDF. All three panels begin below this header.
 
 After upload, the header also displays a two-option `Texto | Grafo` view control. Text is the
-default. The backend starts graph generation in the background immediately after extraction, so
-opening Graph only reads current status and never starts an implicit duplicate job.
+default. Keep this control centered across the complete workspace header. The backend starts graph
+generation in the background immediately after extraction, so opening Graph only reads current
+status and never starts an implicit duplicate job.
 
 After a PDF finishes uploading, close the project sidebar and open both Chat and Notes.
 
@@ -189,14 +190,26 @@ The Graph view replaces the PDF reader and Notes area while keeping Chat visible
 * Never render Notes, its reopen control, selection actions, or note creation in Graph mode.
 * Preserve the previous Text-mode Chat and Notes visibility and restore it when returning to Text.
 * Show pending and running states while background generation continues.
-* Show the ready directed graph with labeled edges, type filters, zoom controls, a legend, and a
-  read-only node inspector.
+* Open the ready graph in a calm `Resumen` view containing at most 12 deterministically selected
+  nodes. Prefer well-connected concepts and keep the selected overview connected whenever the
+  active type filters allow it.
+* Selecting a node from `Resumen` centers it and shows at most 10 of its strongest direct neighbors.
+  Provide an explicit return to the overview and a `Ver todo` option for the complete graph.
+* Keep relationship labels hidden by default. Reveal a label when its edge is hovered or belongs to
+  the selected node, emphasize selected relationships in teal, and de-emphasize unrelated graph
+  elements without removing them from the complete view.
+* Keep the read-only inspector closed until a node is selected and provide an explicit close action.
+* Preserve type filters, zoom controls, the legend, and the complete directed graph without changing
+  the backend graph or requesting another model response.
+* Allow every node to be repositioned with pointer dragging or the keyboard, update connected edges
+  while it moves, and provide a way to restore the deterministic layout.
 * Show a stable failed state with an explicit retry button. Retrying is the only browser action that
   may enqueue graph generation.
 * The inspector is not a note: it cannot be edited, linked to highlights, or persisted separately.
 * Give every fixed node type a distinct muted color and shape so meaning never depends on color alone.
 
 On narrow screens, stack Chat and Graph vertically instead of preserving the desktop ratio.
+On desktop, keep the `1 : 2` split exact without minimum column widths that distort the ratio.
 
 ## Collapsible Panels
 
