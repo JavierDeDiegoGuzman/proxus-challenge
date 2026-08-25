@@ -15,14 +15,13 @@ Follow these steps to install, run, verify, and deploy the service.
    uv run docling-tools models download layout tableformer
    ```
 
-3. Set the optional runtime limits and start the local development server with the root OpenRouter
-   configuration used by Docling Graph:
+3. Start the local development server with the isolated PDF processor configuration from the root
+   environment file:
 
    ```bash
-   export MAX_PDF_PAGES=20
-   export MAX_PDF_BYTES=52428800
-   export OMP_NUM_THREADS=4
-   uv run uvicorn proxus_document_processor.main:app --reload --env-file ../../.env
+   uv run --env-file ../../.env sh -c \
+     'exec uvicorn proxus_document_processor.main:app --reload \
+       --host "$PDF_PROCESSOR_HOST" --port "$PDF_PROCESSOR_PORT"'
    ```
 
 4. Verify health without invoking document conversion:
@@ -58,17 +57,12 @@ Follow these steps to install, run, verify, and deploy the service.
    docker build -t proxus-pdf-processor .
    ```
 
-8. Start the container with an explicit thread budget and private backend port:
+8. Start the container with the PDF processor variables from the root environment file:
 
    ```bash
    docker run --rm \
      --publish 127.0.0.1:8000:8000 \
      --env-file ../../.env \
-     --env HOST=0.0.0.0 \
-     --env PORT=8000 \
-     --env MAX_PDF_PAGES=20 \
-     --env MAX_PDF_BYTES=52428800 \
-     --env OMP_NUM_THREADS=4 \
      proxus-pdf-processor
    ```
 

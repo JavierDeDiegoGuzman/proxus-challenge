@@ -1,24 +1,31 @@
-import { defineConfig } from "vite";
+import { fileURLToPath } from "node:url";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 
-const backendUrl = process.env.PROXUS_API_URL ?? "http://localhost:3000";
-const port = Number(process.env.WEB_PORT ?? process.env.PORT ?? "5173");
+const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
 
-export default defineConfig({
-  root: "src",
-  plugins: [react()],
-  server: {
-    host: "0.0.0.0",
-    port,
-    proxy: {
-      "^/api(?:/|$)": {
-        target: backendUrl,
-        changeOrigin: true
+export default defineConfig(({ mode }) => {
+  const environment = loadEnv(mode, repositoryRoot, "");
+  const backendUrl = environment.WEB_TYPESCRIPT_BACKEND_URL ?? "http://localhost:3000";
+  const port = Number(environment.WEB_DEV_SERVER_PORT ?? "5173");
+
+  return {
+    root: "src",
+    envDir: repositoryRoot,
+    plugins: [react()],
+    server: {
+      host: "0.0.0.0",
+      port,
+      proxy: {
+        "^/api(?:/|$)": {
+          target: backendUrl,
+          changeOrigin: true
+        }
       }
+    },
+    build: {
+      outDir: "../dist",
+      emptyOutDir: true
     }
-  },
-  build: {
-    outDir: "../dist",
-    emptyOutDir: true
-  }
+  };
 });

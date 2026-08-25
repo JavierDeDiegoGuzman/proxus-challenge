@@ -14,13 +14,19 @@ import {
   type AgentResponse,
   type AgentService as AgentServiceType
 } from "../../domain/agents/agent-service.ts";
-import { OpenRouterConfig } from "./openrouter-config.ts";
+import {
+  OpenRouterConfig,
+  type OpenRouterReasoningEffort
+} from "./openrouter-config.ts";
 
 interface OpenRouterAgentServiceOptions {
   readonly client: OpenRouter;
   readonly model: string;
+  readonly reasoningEffort: OpenRouterReasoningEffort;
   readonly timeoutMs: number;
 }
+
+const LLM_TEMPERATURE = 0.1;
 
 /** Wraps an OpenRouter or stream failure in the provider-neutral Effect error type. */
 const executionError = (cause: unknown) => new AgentExecutionError({ cause });
@@ -66,6 +72,8 @@ function streamMessages(
           const controller = new AbortController();
           const result = options.client.callModel({
             model: options.model,
+            reasoning: { effort: options.reasoningEffort },
+            temperature: LLM_TEMPERATURE,
             input: toOpenRouterInput(request.messages ?? [], request.input),
             instructions: request.instructions,
             ...(request.tools === undefined ? {} : { tools: toOpenRouterTools(request.tools) }),
@@ -137,6 +145,8 @@ export function makeOpenRouterAgentService(
         const userMessage = { role: "user" as const, content: request.input };
         const result = options.client.callModel({
           model: options.model,
+          reasoning: { effort: options.reasoningEffort },
+          temperature: LLM_TEMPERATURE,
           input: toOpenRouterInput(request.messages ?? [], request.input),
           instructions: request.instructions,
           ...(request.tools === undefined ? {} : { tools: toOpenRouterTools(request.tools) }),
@@ -166,6 +176,7 @@ export const OpenRouterAgentServiceLive = Layer.effect(
     return makeOpenRouterAgentService({
       client: new OpenRouter({ apiKey: Redacted.value(config.apiKey) }),
       model: config.model,
+      reasoningEffort: config.reasoningEffort,
       timeoutMs: config.timeoutMs
     });
   })

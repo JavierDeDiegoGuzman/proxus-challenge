@@ -20,22 +20,23 @@ function clientWith(
 
 /**
  * WHAT: Verifies that the OpenRouter adapter reads all runtime settings through Effect Config,
- * trims the configured model name, parses the request timeout, and keeps the API key redacted.
+ * trims the configured model name, defaults reasoning effort, parses the request timeout, and
+ * keeps the API key redacted.
  *
  * HOW:
  * 1. Creates an isolated ConfigProvider with a secret key, a whitespace-padded model, and a
- *    numeric timeout so the test never depends on the process environment.
+ *    numeric timeout while omitting reasoning effort so the test never depends on process state.
  * 2. Evaluates OpenRouterConfig with that provider through the Effect runtime.
  * 3. Unwraps the key only inside the assertion and verifies that its original value was retained.
- * 4. Verifies that the model is trimmed to "test/model" and the timeout is parsed as 321 ms.
+ * 4. Verifies the normalized model, default medium reasoning, and parsed 321 ms timeout.
  */
 test("loads OpenRouter configuration through Effect Config", async () => {
   // The isolated provider proves the config is read by Effect rather than process.env directly.
   const provider = ConfigProvider.fromEnv({
     env: {
-      OPENROUTER_API_KEY: "secret-key",
-      OPENROUTER_MODEL: "  test/model  ",
-      OPENROUTER_TIMEOUT_MS: "321"
+      TYPESCRIPT_BACKEND_OPENROUTER_API_KEY: "secret-key",
+      TYPESCRIPT_BACKEND_OPENROUTER_MODEL: "  test/model  ",
+      TYPESCRIPT_BACKEND_OPENROUTER_TIMEOUT_MS: "321"
     }
   });
 
@@ -45,6 +46,7 @@ test("loads OpenRouter configuration through Effect Config", async () => {
 
   assert.equal(Redacted.value(config.apiKey), "secret-key");
   assert.equal(config.model, "test/model");
+  assert.equal(config.reasoningEffort, "medium");
   assert.equal(config.timeoutMs, 321);
 });
 
@@ -56,7 +58,8 @@ test("loads OpenRouter configuration through Effect Config", async () => {
  * 1. Creates an OpenRouter test double that records the request/options and returns "New answer".
  * 2. Runs AgentService with one previous assistant message, a new user question, and tutor
  *    instructions.
- * 3. Verifies that the adapter sends the configured model, instructions, and 500 ms timeout.
+ * 3. Verifies that the adapter sends the configured model, medium reasoning, low temperature,
+ *    instructions, and 500 ms timeout.
  * 4. Verifies that prior history precedes the new user message in the OpenRouter input.
  * 5. Verifies that output, newMessages, and complete messages contain only domain message shapes
  *    and preserve the expected conversation order.
@@ -73,6 +76,7 @@ test("executes a basic OpenRouter model request", async () => {
   const service = makeOpenRouterAgentService({
     client,
     model: "test/model",
+    reasoningEffort: "medium",
     timeoutMs: 500
   });
 
@@ -84,6 +88,8 @@ test("executes a basic OpenRouter model request", async () => {
 
   // These assertions cover the provider boundary independently from the returned domain result.
   assert.equal(receivedRequest.model, "test/model");
+  assert.deepEqual(receivedRequest.reasoning, { effort: "medium" });
+  assert.equal(receivedRequest.temperature, 0.1);
   assert.equal(receivedRequest.instructions, "Tutor clearly.");
   assert.equal(receivedRequest.tools, undefined);
   assert.equal(receivedOptions.timeoutMs, 500);
@@ -125,6 +131,7 @@ test("maps the approved web-search tool at the OpenRouter boundary", async () =>
       receivedRequest = request as Record<string, unknown>;
     }),
     model: "test/model",
+    reasoningEffort: "medium",
     timeoutMs: 500
   });
 
@@ -160,6 +167,7 @@ test("maps OpenRouter failures to AgentExecutionError", async () => {
       }
     }),
     model: "test/model",
+    reasoningEffort: "medium",
     timeoutMs: 500
   });
 
@@ -176,13 +184,16 @@ test("maps OpenRouter failures to AgentExecutionError", async () => {
  *
  * HOW:
  * 1. Creates an SDK stream that emits "Hel" and then "lo", plus a cancel spy.
- * 2. Records the AbortSignal and request options passed to OpenRouter.
+ * 2. Records medium reasoning, low temperature, AbortSignal, and request options passed to
+ *    OpenRouter.
  * 3. Collects AgentService.stream for the user input "Hi".
  * 4. Verifies the exact event sequence: user "Hi", assistant "Hel", assistant "Hello".
  * 5. Verifies the configured 789 ms timeout and that cleanup aborts the signal and calls cancel.
  */
 test("bridges the OpenRouter text stream to cumulative agent messages", async () => {
   let cancelled = false;
+  let requestReasoning: unknown;
+  let requestTemperature: unknown;
   let requestSignal: AbortSignal | undefined;
   let requestTimeout: unknown;
   const service = makeOpenRouterAgentService({
@@ -195,10 +206,13 @@ test("bridges the OpenRouter text stream to cumulative agent messages", async ()
         cancelled = true;
       }
     }, (request, options) => {
+      requestReasoning = (request as { reasoning: unknown }).reasoning;
+      requestTemperature = (request as { temperature: unknown }).temperature;
       requestSignal = (request as { signal: AbortSignal }).signal;
       requestTimeout = (options as { timeoutMs: unknown }).timeoutMs;
     }),
     model: "test/model",
+    reasoningEffort: "medium",
     timeoutMs: 789
   });
 
@@ -212,6 +226,8 @@ test("bridges the OpenRouter text stream to cumulative agent messages", async ()
     { role: "assistant", content: "Hel" },
     { role: "assistant", content: "Hello" }
   ]);
+  assert.deepEqual(requestReasoning, { effort: "medium" });
+  assert.equal(requestTemperature, 0.1);
   assert.equal(requestTimeout, 789);
   assert.equal(requestSignal?.aborted, true);
   assert.equal(cancelled, true);
@@ -242,6 +258,7 @@ test("cancels OpenRouter when stream consumption stops early", async () => {
       }
     }),
     model: "test/model",
+    reasoningEffort: "medium",
     timeoutMs: 500
   });
 

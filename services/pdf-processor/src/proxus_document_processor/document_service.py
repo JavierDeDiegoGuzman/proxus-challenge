@@ -42,8 +42,8 @@ from .models import (
 
 MiB = 1024 * 1024
 PAGE_SEPARATOR = "\n\n"
-MAX_PDF_PAGES = int(os.getenv("MAX_PDF_PAGES", "20"))
-MAX_PDF_BYTES = int(os.getenv("MAX_PDF_BYTES", str(50 * MiB)))
+MAX_PDF_PAGES = int(os.getenv("PDF_PROCESSOR_MAX_PAGES", "20"))
+MAX_PDF_BYTES = int(os.getenv("PDF_PROCESSOR_MAX_BYTES", str(50 * MiB)))
 
 ErrorCode = Literal[
     "INVALID_PDF",

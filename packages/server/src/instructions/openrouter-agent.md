@@ -51,15 +51,18 @@ Do not add repositories, factories, interfaces, or wrappers around this integrat
 Use Effect `Config` for all OpenRouter settings:
 
 ```text
-OPENROUTER_API_KEY
-OPENROUTER_MODEL
-OPENROUTER_TIMEOUT_MS
+TYPESCRIPT_BACKEND_OPENROUTER_API_KEY
+TYPESCRIPT_BACKEND_OPENROUTER_MODEL
+TYPESCRIPT_BACKEND_OPENROUTER_REASONING_EFFORT
+TYPESCRIPT_BACKEND_OPENROUTER_TIMEOUT_MS
 ```
 
-- Read `OPENROUTER_API_KEY` as a redacted value and never log it.
-- Keep the selected model configurable through `OPENROUTER_MODEL`.
+- Read `TYPESCRIPT_BACKEND_OPENROUTER_API_KEY` as a redacted value and never log it.
+- Keep the selected model configurable through `TYPESCRIPT_BACKEND_OPENROUTER_MODEL`.
+- Configure model reasoning through `TYPESCRIPT_BACKEND_OPENROUTER_REASONING_EFFORT`, defaulting
+  to `medium`.
 - `openrouter/free` is acceptable as the development default; production must select an explicit pinned model from representative evaluations.
-- Bound every request with `OPENROUTER_TIMEOUT_MS`, defaulting to `120000`.
+- Bound every request with `TYPESCRIPT_BACKEND_OPENROUTER_TIMEOUT_MS`, defaulting to `120000`.
 - Do not hardcode provider configuration in domain or application code.
 - Changing the model or timeout must not require changes outside the OpenRouter infrastructure boundary.
 

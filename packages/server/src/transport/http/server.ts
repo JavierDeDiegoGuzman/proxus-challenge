@@ -53,6 +53,6 @@ export const HttpServerLive = HttpRouter.serve(Routes).pipe(
   Layer.provide(InfraLive),
   Layer.provide(NodeHttpServer.layer(
     () => createServer(),
-    { port: Number(process.env.PORT ?? "3000") }
+    { port: Number(process.env.TYPESCRIPT_BACKEND_PORT ?? "3000") }
   ))
 );
