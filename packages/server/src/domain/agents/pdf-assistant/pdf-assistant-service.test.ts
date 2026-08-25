@@ -1,0 +1,493 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type {
+  CanonicalDocument,
+  KnowledgeGraph,
+  PdfAssistantStreamEvent
+} from "@proxus/shared";
+import { Effect, Stream } from "effect";
+import {
+  AgentExecutionError,
+  type AgentRequest,
+  type AgentService
+} from "../agent-service.ts";
+import type { CanonicalDocumentRepository } from "../../documents/canonical-document-repository.ts";
+import {
+  KnowledgeGraphNotFound,
+  type KnowledgeGraphRepository
+} from "../../documents/knowledge-graph-repository.ts";
+import { makePdfAssistantService } from "./pdf-assistant-service.ts";
+
+/** Builds exact canonical page text with a stable marker and twenty deterministic words. */
+function pageText(pageNumber: number): string {
+  return Array.from({ length: 20 }, (_, index) => `page-${pageNumber}-word-${index + 1}`).join(" ");
+}
+
+/**
+ * Builds a canonical document fixture while deriving every UTF-16 offset from the joined text.
+ *
+ * @param pageCount - Number of deterministic twenty-word pages to include.
+ */
+function canonicalDocument(pageCount = 4): CanonicalDocument {
+  const texts = Array.from({ length: pageCount }, (_, index) => pageText(index + 1));
+  const separator = "\n\n";
+  let offset = 0;
+  const pages = texts.map((text, index) => {
+    const startOffset = offset;
+    const page = {
+      pageNumber: index + 1,
+      startOffset,
+      endOffset: startOffset + text.length,
+      blocks: [{ type: "paragraph" as const, startOffset, endOffset: startOffset + text.length }]
+    };
+    offset = page.endOffset + (index === texts.length - 1 ? 0 : separator.length);
+    return page;
+  });
+
+  return {
+    schemaVersion: 2,
+    contentHash: "b".repeat(64),
+    pageCount: pages.length,
+    offsetEncoding: "utf-16",
+    pageSeparator: separator,
+    text: texts.join(separator),
+    pages
+  };
+}
+
+/** Builds a compact ready graph with one fixed-class relationship for chat-context tests. */
+function knowledgeGraph(contentHash: string): KnowledgeGraph {
+  return {
+    schemaVersion: 1,
+    generationVersion: 1,
+    contentHash,
+    relations: [{
+      predicate: "CREATED",
+      label: "created",
+      sourceType: "person",
+      targetType: "concept",
+      description: "The person created the concept."
+    }],
+    nodes: [{
+      id: "node_ada",
+      type: "person",
+      name: "Ada",
+      aliases: [],
+      description: "A named person.",
+      properties: {},
+      provenance: { pageNumbers: [1], match: "verbatim" }
+    }, {
+      id: "node_graphdb",
+      type: "concept",
+      name: "GraphDB",
+      aliases: [],
+      description: "A graph concept.",
+      properties: {},
+      provenance: { pageNumbers: [1], match: "verbatim" }
+    }],
+    edges: [{
+      id: "edge_created",
+      source: "node_ada",
+      target: "node_graphdb",
+      predicate: "CREATED",
+      label: "created"
+    }]
+  };
+}
+
+/** Creates a deterministic assistant service and captures every provider-neutral agent request. */
+function serviceWith(document: CanonicalDocument, readyGraph?: KnowledgeGraph) {
+  const requests: AgentRequest[] = [];
+  let graphGets = 0;
+  const documents: CanonicalDocumentRepository = {
+    save: () => Effect.void,
+    get: () => Effect.succeed(document)
+  };
+  const agent: AgentService = {
+    run: () => Effect.die("run is not used by streaming PDF assistant tests"),
+    stream: (request) => {
+      requests.push(request);
+      return Stream.fromIterable([
+        { role: "user" as const, content: request.input },
+        { role: "assistant" as const, content: "Partial" },
+        { role: "assistant" as const, content: "Partial answer" }
+      ]);
+    }
+  };
+  const graphs: Pick<KnowledgeGraphRepository, "get"> = {
+    get: (contentHash) => {
+      graphGets += 1;
+      return readyGraph === undefined
+        ? Effect.fail(new KnowledgeGraphNotFound({ contentHash }))
+        : Effect.succeed(readyGraph);
+    }
+  };
+
+  return {
+    get graphGets() {
+      return graphGets;
+    },
+    requests,
+    service: makePdfAssistantService({ documents, graphs, agent })
+  };
+}
+
+/** Collects one prepared public stream into a plain array for deterministic assertions. */
+function collect(
+  prepared: Effect.Effect<Stream.Stream<PdfAssistantStreamEvent>, unknown>
+): Promise<readonly PdfAssistantStreamEvent[]> {
+  return Effect.runPromise(prepared.pipe(
+    Effect.flatMap((stream) => Stream.runCollect(stream)),
+    Effect.map((events) => Array.from(events))
+  ));
+}
+
+/**
+ * WHAT: Verifies that summarize uses the selected page with its previous and next pages, receives
+ * a precomputed fifty-percent word limit, preserves the selection language, remains tool-free,
+ * and streams cumulative output.
+ *
+ * HOW:
+ * 1. Builds a four-page canonical document with twenty words on every page.
+ * 2. Selects the complete second page and invokes the summarize task through the service.
+ * 3. Captures the sole provider-neutral AgentRequest generated by task dispatch.
+ * 4. Verifies that pages 1, 2, and 3 appear in the prompt while page 4 does not.
+ * 5. Verifies the resolved ten-word maximum and same-language response instruction.
+ * 6. Verifies the absence of tools and output/output/done events.
+ */
+test("streams summarize with local context and a resolved word limit", async () => {
+  const document = canonicalDocument();
+  const secondPage = document.pages[1]!;
+  const { requests, service } = serviceWith(document);
+
+  const events = await collect(service.streamTask({
+    contentHash: document.contentHash,
+    startOffset: secondPage.startOffset,
+    endOffset: secondPage.endOffset,
+    task: "summarize"
+  }));
+
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]?.tools, undefined);
+  assert.match(requests[0]?.instructions ?? "", /no more than 10 words/u);
+  assert.match(requests[0]?.instructions ?? "", /same language as the selected passage/u);
+  assert.match(requests[0]?.instructions ?? "", /PDF PAGE 1/u);
+  assert.match(requests[0]?.instructions ?? "", /PDF PAGE 2/u);
+  assert.match(requests[0]?.instructions ?? "", /PDF PAGE 3/u);
+  assert.doesNotMatch(requests[0]?.instructions ?? "", /PDF PAGE 4/u);
+  assert.deepEqual(events, [
+    { type: "output", output: "Partial" },
+    { type: "output", output: "Partial answer" },
+    { type: "done" }
+  ]);
+});
+
+/**
+ * WHAT: Verifies that a multi-page simplify selection contains the intersected pages and the page
+ * after the selection, excludes the preceding page, preserves the selection language, and never
+ * gains web-search access.
+ *
+ * HOW:
+ * 1. Selects the complete canonical range from the beginning of page 2 through the end of page 3.
+ * 2. Invokes the simplify task and drains its deterministic stream.
+ * 3. Reads the single rendered AgentRequest captured by the agent double.
+ * 4. Verifies that prompt pages are exactly 2, 3, and 4 and that page 1 is absent.
+ * 5. Verifies that the request has no tools and contains the simplify and language instructions.
+ */
+test("uses the required multi-page context for simplify", async () => {
+  const document = canonicalDocument();
+  const secondPage = document.pages[1]!;
+  const thirdPage = document.pages[2]!;
+  const { requests, service } = serviceWith(document);
+
+  await collect(service.streamTask({
+    contentHash: document.contentHash,
+    startOffset: secondPage.startOffset,
+    endOffset: thirdPage.endOffset,
+    task: "simplify"
+  }));
+
+  const instructions = requests[0]?.instructions ?? "";
+  assert.doesNotMatch(instructions, /PDF PAGE 1/u);
+  assert.match(instructions, /PDF PAGE 2/u);
+  assert.match(instructions, /PDF PAGE 3/u);
+  assert.match(instructions, /PDF PAGE 4/u);
+  assert.match(instructions, /plain vocabulary/u);
+  assert.match(instructions, /same language as the selected passage/u);
+  assert.equal(requests[0]?.tools, undefined);
+});
+
+/**
+ * WHAT: Verifies that expand receives the complete bounded PDF, enforces its response policy,
+ * and is the only note task allowed to expose the provider-neutral web-search capability.
+ *
+ * HOW:
+ * 1. Selects the complete first page of a four-page canonical document.
+ * 2. Invokes expand and drains the public event stream through the deterministic agent double.
+ * 3. Verifies all four canonical page labels are rendered into the task-specific prompt.
+ * 4. Verifies the selection-language rule, 300-word maximum, localized successful-search
+ *    bibliography, and safe search-failure copy.
+ * 5. Verifies that the captured request contains exactly the domain-level web-search tool name.
+ */
+test("gives expand the complete PDF and web search", async () => {
+  const document = canonicalDocument();
+  const firstPage = document.pages[0]!;
+  const { requests, service } = serviceWith(document);
+
+  await collect(service.streamTask({
+    contentHash: document.contentHash,
+    startOffset: firstPage.startOffset,
+    endOffset: firstPage.endOffset,
+    task: "expand"
+  }));
+
+  const instructions = requests[0]?.instructions ?? "";
+  for (const pageNumber of [1, 2, 3, 4]) {
+    assert.match(instructions, new RegExp(`PDF PAGE ${pageNumber}`, "u"));
+  }
+  assert.match(instructions, /same language as the selected passage/u);
+  assert.match(instructions, /300 words or fewer/u);
+  assert.match(instructions, /web search was used/u);
+  assert.match(instructions, /bibliography section whose heading is written in the response language/u);
+  assert.match(instructions, /wanted to search the web but could not/u);
+  assert.deepEqual(requests[0]?.tools, ["web-search"]);
+});
+
+/**
+ * WHAT: Verifies that text-mode PDF chat preserves provider-neutral history and the new question,
+ * receives the complete PDF without loading graph context, applies language, relevance, and
+ * PDF-citation policies, and has the same scoped web-search capability as expand.
+ *
+ * HOW:
+ * 1. Supplies one prior user/assistant exchange and a new question for the canonical document.
+ * 2. Invokes streamChat with contextMode text and drains its deterministic output events.
+ * 3. Captures the resulting AgentRequest at the provider-neutral service boundary.
+ * 4. Verifies the exact history and input, all four PDF pages, current-question language, and the
+ *    200-word response maximum.
+ * 5. Verifies that unrelated and ambiguous questions cannot trigger web search.
+ * 6. Verifies exact PDF citation locators, localized bibliography policy, safe failed-search copy,
+ *    only the web-search tool, and zero graph repository reads.
+ */
+test("streams grounded chat with history and scoped web search", async () => {
+  const document = canonicalDocument();
+  const messages = [
+    { role: "user" as const, content: "Earlier question" },
+    { role: "assistant" as const, content: "Earlier answer" }
+  ];
+  const harness = serviceWith(document, knowledgeGraph(document.contentHash));
+
+  await collect(harness.service.streamChat({
+    contentHash: document.contentHash,
+    contextMode: "text",
+    messages,
+    input: "Current question"
+  }));
+
+  assert.equal(harness.requests[0]?.input, "Current question");
+  assert.deepEqual(harness.requests[0]?.messages, messages);
+  assert.deepEqual(harness.requests[0]?.tools, ["web-search"]);
+  for (const pageNumber of [1, 2, 3, 4]) {
+    assert.match(harness.requests[0]?.instructions ?? "", new RegExp(`PDF PAGE ${pageNumber}`, "u"));
+  }
+  assert.match(harness.requests[0]?.instructions ?? "", /language of the user's current question/u);
+  assert.match(harness.requests[0]?.instructions ?? "", /Before answering or invoking web search/u);
+  assert.match(harness.requests[0]?.instructions ?? "", /clearly unrelated or has a very low semantic relationship/u);
+  assert.match(harness.requests[0]?.instructions ?? "", /relationship is ambiguous, do not invoke web search/u);
+  assert.match(harness.requests[0]?.instructions ?? "", /short exact identifying excerpt/u);
+  assert.match(harness.requests[0]?.instructions ?? "", /explicit section heading that actually appears/u);
+  assert.match(harness.requests[0]?.instructions ?? "", /Never invent, paraphrase, or infer a citation locator/u);
+  assert.match(harness.requests[0]?.instructions ?? "", /200 words or fewer/u);
+  assert.match(harness.requests[0]?.instructions ?? "", /web search was used/u);
+  assert.match(harness.requests[0]?.instructions ?? "", /bibliography section whose heading is written in the response language/u);
+  assert.match(harness.requests[0]?.instructions ?? "", /wanted to search the web but could not/u);
+  assert.doesNotMatch(harness.requests[0]?.instructions ?? "", /AI-GENERATED KNOWLEDGE GRAPH/u);
+  assert.equal(harness.graphGets, 0);
+});
+
+/**
+ * WHAT: Verifies graph-mode chat receives the complete ready graph as secondary prompt context
+ * while retaining the PDF as the only citable local source.
+ *
+ * HOW:
+ * 1. Builds a ready graph containing Ada, GraphDB, and a CREATED relationship.
+ * 2. Invokes streamChat with contextMode graph for the matching canonical document.
+ * 3. Verifies exactly one graph repository read and one provider-neutral chat request.
+ * 4. Verifies the prompt contains the complete node/edge JSON and explicit verification policy.
+ * 5. Verifies the prompt prohibits graph, node, edge, and predicate citations.
+ */
+test("adds a ready graph only to graph-mode chat context", async () => {
+  const document = canonicalDocument();
+  const graph = knowledgeGraph(document.contentHash);
+  const harness = serviceWith(document, graph);
+
+  await collect(harness.service.streamChat({
+    contentHash: document.contentHash,
+    contextMode: "graph",
+    messages: [],
+    input: "How are Ada and GraphDB related?"
+  }));
+
+  const instructions = harness.requests[0]?.instructions ?? "";
+  assert.equal(harness.graphGets, 1);
+  assert.match(instructions, /AI-GENERATED KNOWLEDGE GRAPH/u);
+  assert.match(instructions, /"name":"Ada"/u);
+  assert.match(instructions, /"name":"GraphDB"/u);
+  assert.match(instructions, /"predicate":"CREATED"/u);
+  assert.match(instructions, /secondary context, may contain mistakes/u);
+  assert.match(instructions, /Verify every\s+substantive answer against the complete PDF/u);
+  assert.match(instructions, /Never cite node IDs, edge IDs, predicates, or the graph itself/u);
+});
+
+/**
+ * WHAT: Verifies graph-mode chat falls back to normal PDF context when asynchronous graph
+ * generation is not ready, without failing or delaying the assistant request.
+ *
+ * HOW:
+ * 1. Uses the default graph repository double that returns KnowledgeGraphNotFound.
+ * 2. Invokes streamChat with contextMode graph and drains the assistant output.
+ * 3. Verifies the graph lookup occurred but one normal agent request was still produced.
+ * 4. Verifies the prompt contains the complete PDF and no graph boundary or graph data.
+ */
+test("falls back to PDF-only chat when graph context is unavailable", async () => {
+  const document = canonicalDocument();
+  const harness = serviceWith(document);
+
+  await collect(harness.service.streamChat({
+    contentHash: document.contentHash,
+    contextMode: "graph",
+    messages: [],
+    input: "Explain the document structure."
+  }));
+
+  assert.equal(harness.graphGets, 1);
+  assert.equal(harness.requests.length, 1);
+  assert.match(harness.requests[0]?.instructions ?? "", /COMPLETE PDF/u);
+  assert.doesNotMatch(harness.requests[0]?.instructions ?? "", /AI-GENERATED KNOWLEDGE GRAPH/u);
+});
+
+/**
+ * WHAT: Verifies that a complete LLM streaming failure becomes safe user-facing PDF assistant
+ * events without exposing the provider cause.
+ *
+ * HOW:
+ * 1. Creates a canonical-document repository and an agent double whose stream fails with an
+ *    AgentExecutionError containing private provider diagnostics.
+ * 2. Starts a PDF chat request and collects its public provider-neutral event stream.
+ * 3. Verifies that the failure becomes the stable generic assistant-unavailable message.
+ * 4. Verifies that the stream still ends with `done` and never exposes the diagnostic cause.
+ */
+test("maps an LLM stream failure to safe public events", async () => {
+  const document = canonicalDocument();
+  const documents: CanonicalDocumentRepository = {
+    save: () => Effect.void,
+    get: () => Effect.succeed(document)
+  };
+  const agent: AgentService = {
+    run: () => Effect.die("run is not used by streaming PDF assistant tests"),
+    stream: () => Stream.fail(new AgentExecutionError({ cause: "private provider details" }))
+  };
+  const graphs: Pick<KnowledgeGraphRepository, "get"> = {
+    get: (contentHash) => Effect.fail(new KnowledgeGraphNotFound({ contentHash }))
+  };
+  const service = makePdfAssistantService({ documents, graphs, agent });
+
+  const events = await collect(service.streamChat({
+    contentHash: document.contentHash,
+    contextMode: "text",
+    messages: [],
+    input: "Question requiring the model"
+  }));
+
+  assert.deepEqual(events, [
+    {
+      type: "error",
+      message: "The AI assistant is unavailable. Please try again."
+    },
+    { type: "done" }
+  ]);
+  assert.doesNotMatch(JSON.stringify(events), /private provider details/u);
+});
+
+/**
+ * WHAT: Verifies that the application boundary rejects a selection below fifteen words before a
+ * task prompt is rendered or the model receives a request.
+ *
+ * HOW:
+ * 1. Derives an exact fourteen-word prefix inside the first canonical page.
+ * 2. Calls summarize with UTF-16 offsets covering only that prefix.
+ * 3. Flips the preparation Effect and inspects the typed InvalidPdfSelection failure.
+ * 4. Verifies the measured word count and that the agent double captured no request.
+ */
+test("rejects a task selection below the word minimum", async () => {
+  const document = canonicalDocument();
+  const firstPage = document.pages[0]!;
+  const selection = document.text.slice(firstPage.startOffset, firstPage.endOffset)
+    .split(/\s+/u)
+    .slice(0, 14)
+    .join(" ");
+  const { requests, service } = serviceWith(document);
+
+  const error = await Effect.runPromise(Effect.flip(service.streamTask({
+    contentHash: document.contentHash,
+    startOffset: firstPage.startOffset,
+    endOffset: firstPage.startOffset + selection.length,
+    task: "summarize"
+  })));
+
+  assert.equal(error._tag, "InvalidPdfSelection");
+  assert.equal(error.wordCount, 14);
+  assert.equal(requests.length, 0);
+});
+
+/**
+ * WHAT: Verifies that the application boundary rejects a PDF selection above the 250-word
+ * maximum before any task skill or model execution begins.
+ *
+ * HOW:
+ * 1. Builds a thirteen-page canonical document containing exactly 260 deterministic words.
+ * 2. Selects the entire canonical text and requests an expand task.
+ * 3. Flips the preparation Effect and inspects the typed InvalidPdfSelection failure.
+ * 4. Verifies the measured 260-word count, the updated limit message, and zero agent requests.
+ */
+test("rejects a task selection above the word maximum", async () => {
+  const document = canonicalDocument(13);
+  const { requests, service } = serviceWith(document);
+
+  const error = await Effect.runPromise(Effect.flip(service.streamTask({
+    contentHash: document.contentHash,
+    startOffset: 0,
+    endOffset: document.text.length,
+    task: "expand"
+  })));
+
+  assert.equal(error._tag, "InvalidPdfSelection");
+  assert.equal(error.wordCount, 260);
+  assert.equal(error.reason, "The selection must contain between 15 and 250 words.");
+  assert.equal(requests.length, 0);
+});
+
+/**
+ * WHAT: Verifies that invalid client offsets cannot read outside the authoritative canonical text
+ * or reach a PDF task skill.
+ *
+ * HOW:
+ * 1. Builds a valid canonical document but supplies an end offset beyond its UTF-16 text length.
+ * 2. Invokes simplify and flips the service preparation failure channel.
+ * 3. Verifies the stable InvalidPdfSelection tag and offset-specific reason.
+ * 4. Verifies that no provider-neutral agent request was executed.
+ */
+test("rejects task offsets outside the canonical document", async () => {
+  const document = canonicalDocument();
+  const { requests, service } = serviceWith(document);
+
+  const error = await Effect.runPromise(Effect.flip(service.streamTask({
+    contentHash: document.contentHash,
+    startOffset: 0,
+    endOffset: document.text.length + 1,
+    task: "simplify"
+  })));
+
+  assert.equal(error._tag, "InvalidPdfSelection");
+  assert.match(error.reason, /offsets/u);
+  assert.equal(requests.length, 0);
+});

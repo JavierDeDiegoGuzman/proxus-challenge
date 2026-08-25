@@ -1,8 +1,0 @@
-{
-  "extends": "../../tsconfig.json",
-  "compilerOptions": {
-    "rootDir": "src",
-    "tsBuildInfoFile": "../../node_modules/.cache/tsc/ai-google.tsbuildinfo"
-  },
-  "include": ["src/**/*.ts"]
-}

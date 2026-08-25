@@ -7,6 +7,9 @@
   "scripts": {
     "dev": "tailwindcss -i src/styles.input.css -o src/styles.generated.css && sh -c 'tailwindcss -i src/styles.input.css -o src/styles.generated.css --watch & vite; kill $!'",
     "build": "tailwindcss -i src/styles.input.css -o src/styles.generated.css --minify && vite build",
+    "test:pdf-selection": "node --import tsx --test src/domain/documents/selection.test.ts",
+    "test:knowledge-graph": "node --import tsx --test src/domain/knowledge-graph/layout.test.ts",
+    "test:stream": "node --import tsx --test src/api-client/stream-ndjson.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

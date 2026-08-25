@@ -1,169 +1,240 @@
-import { useAtomRefresh } from "@effect/atom-react";
-import type { AgentMessage } from "@proxus/shared";
-import { useRef, useState } from "react";
-import { Streamdown } from "streamdown";
-import "streamdown/styles.css";
-import { artifactsQuery } from "../domain/artifacts/atoms.ts";
-import { materialsQuery } from "../domain/materials/atoms.ts";
-import { applyInvalidations, invalidationsForToolCall } from "../domain/tutor/invalidation.ts";
-import { streamTutorMessage } from "../domain/tutor/stream.ts";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import type { PdfProject, WorkspaceChatMessage, WorkspaceMode } from "../App.tsx";
+import { StreamRequestError } from "../api-client/stream-ndjson.ts";
+import { streamPdfChat } from "../domain/pdf-assistant/stream.ts";
+import { MarkdownContent } from "./MarkdownContent.tsx";
 
-const starterPrompts = [
-  "List my uploaded materials",
-  "Create a short quiz from my materials",
-  "Explain the hardest concept in my notes step by step"
-] as const;
+interface ChatProps {
+  readonly project: PdfProject | undefined;
+  readonly contextMode: WorkspaceMode;
+  readonly collapsible: boolean;
+  readonly onClose: () => void;
+  readonly onUpdateProject: (projectId: string, update: (project: PdfProject) => PdfProject) => void;
+}
 
-export function Chat() {
-  const [messages, setMessages] = useState<readonly AgentMessage[]>([]);
+/** Provides a project-scoped PDF chat whose assistant response updates from NDJSON snapshots. */
+export function Chat({ project, contextMode, collapsible, onClose, onUpdateProject }: ChatProps) {
   const [input, setInput] = useState("");
-  const [isSending, setIsSending] = useState(false);
-  const [error, setError] = useState<string | undefined>();
-  const refreshArtifacts = useAtomRefresh(artifactsQuery);
-  const refreshMaterials = useAtomRefresh(materialsQuery);
-  const pendingInvalidations = useRef<Array<ReturnType<typeof invalidationsForToolCall>>>([]);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const controllerRef = useRef<AbortController | null>(null);
+  const messages = project?.messages ?? [];
+  const visibleMessages = messages.length === 0 ? initialMessages(project) : messages;
 
-  const submit = async (nextInput: string) => {
-    const trimmed = nextInput.trim();
-    if (trimmed.length === 0 || isSending) {
+  useEffect(() => {
+    setInput("");
+    setIsStreaming(false);
+    return () => {
+      // Project switches and panel closure must cancel provider work that no longer has a consumer.
+      controllerRef.current?.abort();
+    };
+  }, [project?.id]);
+
+  /** Replaces one streamed assistant message without disturbing other project state. */
+  const updateAssistantMessage = (
+    projectId: string,
+    messageId: string,
+    update: (message: WorkspaceChatMessage) => WorkspaceChatMessage
+  ) => {
+    onUpdateProject(projectId, (current) => ({
+      ...current,
+      messages: current.messages.map((message) =>
+        message.id === messageId ? update(message) : message
+      )
+    }));
+  };
+
+  /** Sends one chat turn and replaces its assistant placeholder with cumulative stream snapshots. */
+  const submit = async () => {
+    const question = input.trim();
+    if (
+      question.length === 0
+      || project === undefined
+      || project.contentHash === undefined
+      || isStreaming
+    ) {
       return;
     }
 
-    setIsSending(true);
-    setError(undefined);
-    pendingInvalidations.current = [];
+    const projectId = project.id;
+    const contentHash = project.contentHash;
+    const history = project.messages
+      .filter((message) => message.status === "complete")
+      .map(({ role, content }) => ({ role, content }));
+    const userMessage: WorkspaceChatMessage = {
+      id: crypto.randomUUID(),
+      role: "user",
+      content: question,
+      status: "complete"
+    };
+    const assistantMessage: WorkspaceChatMessage = {
+      id: crypto.randomUUID(),
+      role: "assistant",
+      content: "",
+      status: "generating"
+    };
+    onUpdateProject(projectId, (current) => ({
+      ...current,
+      messages: [...current.messages, userMessage, assistantMessage]
+    }));
+    setInput("");
+    setIsStreaming(true);
+
+    const controller = new AbortController();
+    controllerRef.current?.abort();
+    controllerRef.current = controller;
+    let completed = false;
 
     try {
-      for await (const event of streamTutorMessage({
-        input: trimmed,
-        messages,
-        maxSteps: 8
-      })) {
-        if (event.type === "done") {
-          continue;
-        }
-
-        const message = event.message;
-        setMessages((current) => [...current, message]);
-
-        if (message.role === "tool-call") {
-          pendingInvalidations.current.push(invalidationsForToolCall(message));
-        }
-
-        if (message.role === "tool-result") {
-          const keys = pendingInvalidations.current.shift() ?? [];
-          if (!message.isFailure) {
-            applyInvalidations(keys, {
-              refreshArtifacts,
-              refreshMaterials
-            });
-          }
+      for await (const event of streamPdfChat({
+        contentHash,
+        contextMode,
+        messages: history,
+        input: question
+      }, controller.signal)) {
+        if (event.type === "output") {
+          updateAssistantMessage(projectId, assistantMessage.id, (message) => ({
+            ...message,
+            content: event.output,
+            status: "generating"
+          }));
+        } else if (event.type === "error") {
+          updateAssistantMessage(projectId, assistantMessage.id, (message) => ({
+            ...message,
+            content: event.message,
+            status: "error"
+          }));
+        } else {
+          completed = true;
+          updateAssistantMessage(projectId, assistantMessage.id, (message) => ({
+            ...message,
+            status: message.status === "error" ? "error" : "complete"
+          }));
         }
       }
 
-      setInput("");
+      if (!completed) {
+        updateAssistantMessage(projectId, assistantMessage.id, (message) => ({
+          ...message,
+          content: "The assistant response ended unexpectedly. Please try again.",
+          status: "error"
+        }));
+      }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      const message = controller.signal.aborted
+        ? "Response cancelled."
+        : cause instanceof StreamRequestError
+          ? cause.message
+          : "The AI assistant is unavailable. Please try again.";
+      updateAssistantMessage(projectId, assistantMessage.id, (current) => ({
+        ...current,
+        content: message,
+        status: "error"
+      }));
     } finally {
-      setIsSending(false);
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+        setIsStreaming(false);
+      }
+    }
+  };
+
+  /**
+   * Sends the current message on Enter while preserving Shift+Enter for line breaks.
+   *
+   * @param event - Keyboard event emitted by the chat composer.
+   */
+  const handleComposerKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void submit();
     }
   };
 
   return (
-    <main className="grid h-screen max-h-screen min-w-0 grid-rows-[auto_1fr_auto_auto] bg-slate-950 max-md:h-auto max-md:max-h-none">
-      <header className="flex items-center justify-between gap-4 border-slate-800 border-b px-6 py-5">
-        <div>
-          <p className="mb-1 font-bold text-sky-400 text-xs uppercase tracking-widest">Ephemeral session</p>
-          <h1 className="m-0 font-bold text-3xl text-slate-100">Academic tutor</h1>
-        </div>
-        <button
-          className="rounded-full border border-slate-700 px-4 py-2 text-slate-200 hover:border-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
-          type="button"
-          onClick={() => setMessages([])}
-          disabled={messages.length === 0}
-        >
-          Clear chat
+    <aside className="side-panel chat-panel" aria-label="PDF chat">
+      {collapsible && (
+        <button className="panel-collapse panel-collapse-right" type="button" aria-label="Close chat panel" onClick={onClose}>
+          <span aria-hidden="true">‹</span>
         </button>
+      )}
+
+      <header className="panel-header">
+        <h2>Chatea con ProxIA</h2>
       </header>
 
-      <section className="flex flex-col gap-4 overflow-y-auto p-6" aria-live="polite">
-        {messages.length === 0
-          ? (
-              <div className="m-auto w-full max-w-3xl text-center">
-                <h2 className="m-0 text-balance font-bold text-4xl text-slate-100 leading-tight md:text-6xl">
-                  Ask about your materials, notes, quizzes, or tests.
-                </h2>
-                <p className="mt-4 text-slate-400">The chat history lives only in browser memory. Refreshing starts over.</p>
-                <div className="mt-6 grid grid-cols-3 gap-3 max-lg:grid-cols-1">
-                  {starterPrompts.map((prompt) => (
-                    <button
-                      className="rounded-2xl border border-slate-700 bg-slate-900 p-4 text-slate-200 hover:border-sky-400"
-                      key={prompt}
-                      type="button"
-                      onClick={() => void submit(prompt)}
-                    >
-                      {prompt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )
-          : messages.map((message, index) => <MessageBubble key={index} message={message} />)}
-      </section>
-
-      {error === undefined ? null : <p className="m-0 px-6 pb-3 text-red-200">{error}</p>}
+      <div className="chat-messages" aria-live="polite">
+        {visibleMessages.map((message) => (
+          <article
+            className={`chat-message ${message.role} ${message.status === "error" ? "is-error" : ""}`}
+            key={message.id}
+            aria-busy={message.status === "generating"}
+          >
+            {message.role === "assistant" && <span className="assistant-avatar" aria-hidden="true">P</span>}
+            <div className="chat-message-content">
+              <MarkdownContent
+                content={message.content || (message.status === "generating" ? "Thinking…" : "")}
+                isStreaming={message.status === "generating"}
+              />
+            </div>
+          </article>
+        ))}
+      </div>
 
       <form
-        className="grid grid-cols-[1fr_auto] gap-3 border-slate-800 border-t bg-slate-950/90 px-6 pt-4 pb-6"
+        className="chat-composer"
         onSubmit={(event) => {
           event.preventDefault();
-          void submit(input);
+          void submit();
         }}
       >
+        <label className="sr-only" htmlFor="chat-question">Ask a question about this PDF</label>
         <textarea
-          className="w-full resize-y rounded-2xl border border-slate-700 bg-slate-900 px-4 py-3 text-slate-100 outline-none focus:border-transparent focus:ring-2 focus:ring-sky-400"
+          id="chat-question"
           value={input}
+          rows={2}
+          disabled={project?.contentHash === undefined || isStreaming}
+          placeholder={project?.text === undefined ? "Upload a PDF to ask questions…" : "Ask about this PDF…"}
           onChange={(event) => setInput(event.currentTarget.value)}
-          placeholder="Ask your tutor something…"
-          rows={3}
+          onKeyDown={handleComposerKeyDown}
         />
         <button
-          className="self-end rounded-full border border-slate-700 bg-slate-900 px-5 py-3 text-slate-100 hover:border-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
           type="submit"
-          disabled={isSending || input.trim().length === 0}
+          aria-label="Send message"
+          disabled={input.trim().length === 0 || project?.contentHash === undefined || isStreaming}
         >
-          {isSending ? "Thinking…" : "Send"}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="m5 12 14-7-4 14-3-6-7-1Z" strokeLinejoin="round" />
+          </svg>
         </button>
       </form>
-    </main>
+    </aside>
   );
 }
 
-function MessageBubble({ message }: { readonly message: AgentMessage }) {
-  if (message.role === "tool-call" || message.role === "tool-result") {
-    return (
-      <details className="w-full rounded-2xl border border-slate-800 bg-slate-950 p-4 text-slate-400">
-        <summary className="cursor-pointer">
-          {message.role === "tool-call" ? `Tool call: ${message.name}` : `Tool result: ${message.name}`}
-        </summary>
-        <pre className="mt-3 overflow-x-auto whitespace-pre-wrap text-sm">
-          {JSON.stringify(message.role === "tool-call" ? message.input : message.result, null, 2)}
-        </pre>
-      </details>
-    );
+/** Builds the initial assistant prompt for the selected project. */
+function initialMessages(project: PdfProject | undefined): readonly WorkspaceChatMessage[] {
+  if (project === undefined) {
+    return [{
+      id: "welcome",
+      role: "assistant",
+      content: "Create a project to start a conversation.",
+      status: "complete"
+    }];
   }
 
-  return (
-    <article className={message.role === "user"
-      ? "max-w-3xl self-end rounded-2xl border border-blue-700 bg-blue-950 p-4"
-      : "max-w-3xl self-start rounded-2xl border border-slate-800 bg-slate-900 p-4"}
-    >
-      <span className="mb-2 block font-bold text-sky-400 text-xs uppercase tracking-wide">
-        {message.role === "user" ? "You" : "Tutor"}
-      </span>
-      <div className="text-slate-100 leading-7">
-        <Streamdown>{message.content}</Streamdown>
-      </div>
-    </article>
-  );
+  if (project.text === undefined) {
+    return [{
+      id: "welcome",
+      role: "assistant",
+      content: "Upload a PDF and I’ll help you explore it.",
+      status: "complete"
+    }];
+  }
+
+  return [{
+    id: "welcome",
+    role: "assistant",
+    content: `I’m ready to help with “${project.title}”. Ask for an explanation, example, or quick check.`,
+    status: "complete"
+  }];
 }
