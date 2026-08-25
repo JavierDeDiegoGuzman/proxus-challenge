@@ -1,15 +1,18 @@
 """HTTP integration tests using the real shared Docling converter."""
 
+import asyncio
 import hashlib
 from collections.abc import Iterator
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from docling_core.types.doc import DoclingDocument
 from fastapi.testclient import TestClient
 
-from proxus_document_processor.main import app
-from proxus_document_processor.models import KnowledgeGraph
+from proxus_document_processor.graph_service import GraphProcessingError
+from proxus_document_processor.main import _run_graph_extraction, app, to_process
+from proxus_document_processor.models import GraphExtractionRequest, KnowledgeGraph
 
 from .pdf_factory import make_image_only_pdf, make_text_pdf
 
@@ -196,9 +199,91 @@ def test_extracts_graph_through_private_json_contract(
     }
 
 
+def test_graph_endpoint_preserves_domain_error_across_worker_process(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WHAT: Verifies a typed graph failure keeps its stable private HTTP contract after graph
+    extraction moves across the cancelable worker-process boundary.
+
+    HOW:
+    1. Replaces the lifespan graph processor with a picklable double that raises
+       GRAPH_TEMPLATE_FAILED inside the worker process.
+    2. Sends a valid private graph-extraction request through FastAPI.
+    3. Lets AnyIO serialize the exception back to the application process.
+    4. Verifies the existing exception handler still returns HTTP 422 and the safe error payload.
+    """
+    monkeypatch.setattr(app.state, "graph_processor", _FailingGraphProcessor())
+
+    response = client.post(
+        "/v1/graphs/extract",
+        json={"contentHash": "c" * 64, "analysisDocument": "opaque-analysis"},
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "code": "GRAPH_TEMPLATE_FAILED",
+        "message": "The document-specific graph schema could not be generated.",
+        "details": {},
+    }
+
+
+def test_graph_extraction_cancels_worker_after_backend_disconnect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WHAT: Verifies disconnecting the private backend request cancels the isolated graph worker
+    instead of leaving synchronous extraction running after the caller has timed out.
+
+    HOW:
+    1. Replaces AnyIO process execution with a deterministic coroutine that waits indefinitely.
+    2. Supplies a request double that immediately reports its HTTP client as disconnected.
+    3. Runs the graph-extraction coordinator and captures its cancellation.
+    4. Verifies process execution requested hard cancellation and the waiting worker was canceled.
+    """
+    worker_cancelled = False
+
+    async def run_until_cancelled(*_args: Any, **kwargs: Any) -> Any:
+        """Stand in for one process call and record cancellation during its indefinite wait."""
+        nonlocal worker_cancelled
+        assert kwargs["cancellable"] is True
+        try:
+            await asyncio.Future()
+        finally:
+            worker_cancelled = True
+
+    monkeypatch.setattr(to_process, "run_sync", run_until_cancelled)
+    request = AsyncMock()
+    request.is_disconnected.return_value = True
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(
+            _run_graph_extraction(
+                request,
+                _FakeGraphProcessor(),
+                GraphExtractionRequest(
+                    content_hash="d" * 64,
+                    analysis_document="opaque-analysis",
+                ),
+            )
+        )
+
+    assert worker_cancelled is True
+
+
 class _FakeGraphProcessor:
     """Return an empty graph for private HTTP contract testing."""
 
     def extract(self, request: Any) -> KnowledgeGraph:
         """Echo the validated request hash into a deterministic empty graph."""
         return KnowledgeGraph(content_hash=request.content_hash, relations=[], nodes=[], edges=[])
+
+
+class _FailingGraphProcessor:
+    """Raise one stable graph error inside private HTTP contract testing."""
+
+    def extract(self, _request: Any) -> KnowledgeGraph:
+        """Fail deterministically without invoking Docling Graph or a live model."""
+        raise GraphProcessingError(
+            "GRAPH_TEMPLATE_FAILED",
+            "The document-specific graph schema could not be generated.",
+        )

@@ -55,6 +55,10 @@ class GraphProcessingError(Exception):
         self.code = code
         self.message = message
 
+    def __reduce__(self) -> tuple[type[GraphProcessingError], tuple[GraphErrorCode, str]]:
+        """Preserve the typed error when it crosses the graph worker process boundary."""
+        return type(self), (self.code, self.message)
+
 
 class GraphProcessor:
     """Coordinate relation induction, verified template generation, and graph extraction."""

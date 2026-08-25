@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.2.3 - 2026-08-25
+
+### Fixed
+
+- Stopped graph extraction when its backend request is cancelled or times out.
+
 ## 3.2.2 - 2026-08-25
 
 ### Fixed
