@@ -156,6 +156,32 @@ test("runs graph jobs in FIFO order with concurrency one", async () => {
 });
 
 /**
+ * WHAT: Verifies a status read resumes generation when persisted analysis survives but process-local
+ * job state and the generated graph are absent after a backend restart.
+ *
+ * HOW:
+ * 1. Creates a fresh runner whose analysis repository contains the requested document.
+ * 2. Reads status before any graph or in-memory job state exists.
+ * 3. Verifies the read reports pending and the background processor reaches ready.
+ * 4. Verifies recovery invokes graph extraction exactly once.
+ */
+test("re-enqueues a missing graph after process-local state is lost", async () => {
+  let calls = 0;
+  const { runner } = createHarness((request) => {
+    calls += 1;
+    return Effect.succeed(graphFor(request.contentHash));
+  });
+  const contentHash = "e".repeat(64);
+
+  const pending = await Effect.runPromise(runner.getStatus(contentHash));
+  const ready = await waitForStatus(runner, contentHash, "ready");
+
+  assert.equal(pending.status, "pending");
+  assert.equal(ready.status, "ready");
+  assert.equal(calls, 1);
+});
+
+/**
  * WHAT: Verifies graph failures remain stable and are not retried automatically, while the
  * explicit retry operation can enqueue the same document again and reach ready.
  *

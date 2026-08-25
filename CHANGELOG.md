@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.0.1 - 2026-08-25
+
+### Fixed
+
+- Prevented long PDF graph generation from exhausting provider request budgets or losing structured output to excessive reasoning.
+- Resumed interrupted graph generation when persisted analysis survives a backend restart.
+
 ## 4.0.0 - 2026-08-25
 
 ### Removed

@@ -1,10 +1,9 @@
-"""Build a verified Docling Graph template from a controlled graph schema."""
+"""Build a verified fixed-node template and typed study relationships."""
 
 from __future__ import annotations
 
 import re
 import types
-import unicodedata
 from typing import Any, Literal
 
 from docling_graph.templategen import (
@@ -17,10 +16,9 @@ from docling_graph.templategen import (
 )
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from .models import GraphNodeType, RelationDefinition
+from .models import GraphNodeType
 
 _PREDICATE_PATTERN = re.compile(r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$")
-_GENERIC_PREDICATE_TOKENS = {"ASSOCIATED", "CONNECTED", "RELATED"}
 _MODEL_BY_NODE_TYPE: dict[GraphNodeType, str] = {
     "person": "Person",
     "place": "Place",
@@ -29,122 +27,41 @@ _MODEL_BY_NODE_TYPE: dict[GraphNodeType, str] = {
 }
 
 
-class RelationProposal(BaseModel):
-    """Represent one evidence-backed relationship proposed by the schema LLM."""
+class GraphRelationshipProposal(BaseModel):
+    """Represent one meaningful directed connection between two extracted nodes."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    predicate: str = Field(description="Stable ALL_CAPS verb phrase such as CREATED or REGULATES")
-    label: str = Field(description="Short human-readable verb or action from the document")
-    source_type: GraphNodeType
-    target_type: GraphNodeType
-    description: str = Field(description="Precise meaning of this relationship in the document")
-    evidence: str = Field(description="Short verbatim quote proving the relationship exists")
+    source_id: str = Field(min_length=1, description="Exact source node ID from the catalog")
+    target_id: str = Field(min_length=1, description="Exact target node ID from the catalog")
+    predicate: str = Field(description="Stable ALL_CAPS verb phrase such as USES or PART_OF")
+    label: str = Field(min_length=1, description="Short human-readable verb or action")
+    description: str = Field(
+        min_length=1,
+        description="Concise pedagogical explanation of this relationship",
+    )
 
     @field_validator("predicate")
     @classmethod
     def normalize_predicate(cls, value: str) -> str:
-        """Normalize an LLM predicate to the stable graph identifier convention."""
+        """Normalize a proposed predicate to the stable graph identifier convention."""
         normalized = re.sub(r"[^A-Z0-9]+", "_", value.strip().upper()).strip("_")
         if not _PREDICATE_PATTERN.fullmatch(normalized):
             raise ValueError("predicate must be a non-empty ALL_CAPS identifier")
         return normalized
 
 
-class RelationSchemaProposal(BaseModel):
-    """Capture the only dynamic part of the graph schema plus source-derived examples."""
+class GraphRelationshipSet(BaseModel):
+    """Hold a complete or corrective set of relationships for known graph nodes."""
 
     model_config = ConfigDict(extra="forbid")
 
-    person_examples: list[str] = Field(default_factory=list, max_length=5)
-    place_examples: list[str] = Field(default_factory=list, max_length=5)
-    entity_examples: list[str] = Field(default_factory=list, max_length=5)
-    concept_examples: list[str] = Field(default_factory=list, max_length=5)
-    relations: list[RelationProposal] = Field(default_factory=list, max_length=24)
+    relationships: list[GraphRelationshipProposal]
 
 
-class ValidatedGraphSchema(BaseModel):
-    """Hold deterministic, source-grounded inputs for template generation."""
-
-    relations: list[RelationProposal]
-    examples: dict[GraphNodeType, list[str]]
-
-    def relation_definitions(self) -> list[RelationDefinition]:
-        """Project internal evidence-bearing proposals into the public graph contract."""
-        return [
-            RelationDefinition(
-                predicate=relation.predicate,
-                label=relation.label,
-                source_type=relation.source_type,
-                target_type=relation.target_type,
-                description=relation.description,
-            )
-            for relation in self.relations
-        ]
-
-
-def validate_relation_schema(
-    proposals: list[RelationSchemaProposal],
-    source_text: str,
-) -> ValidatedGraphSchema:
-    """Reject ungrounded or generic proposals and merge repeated window results."""
-    normalized_source = unicodedata.normalize("NFC", source_text)
-    examples: dict[GraphNodeType, list[str]] = {
-        "person": [],
-        "place": [],
-        "entity": [],
-        "concept": [],
-    }
-    relations: list[RelationProposal] = []
-    relation_keys: set[tuple[str, GraphNodeType, GraphNodeType]] = set()
-
-    for proposal in proposals:
-        proposed_examples = {
-            "person": proposal.person_examples,
-            "place": proposal.place_examples,
-            "entity": proposal.entity_examples,
-            "concept": proposal.concept_examples,
-        }
-        for node_type, values in proposed_examples.items():
-            for value in values:
-                candidate = value.strip()
-                if (
-                    candidate
-                    and unicodedata.normalize("NFC", candidate) in normalized_source
-                    and candidate not in examples[node_type]
-                    and len(examples[node_type]) < 5
-                ):
-                    examples[node_type].append(candidate)
-
-        for relation in proposal.relations:
-            key = (relation.predicate, relation.source_type, relation.target_type)
-            evidence = unicodedata.normalize("NFC", relation.evidence.strip())
-            if (
-                _is_generic_predicate(relation.predicate)
-                or not relation.label.strip()
-                or not relation.description.strip()
-                or not evidence
-                or evidence not in normalized_source
-                or key in relation_keys
-            ):
-                continue
-            relation_keys.add(key)
-            relations.append(relation)
-
-    return ValidatedGraphSchema(relations=relations, examples=examples)
-
-
-def _is_generic_predicate(predicate: str) -> bool:
-    """Reject relationship labels that encode only vague association or proximity."""
-    return bool(set(predicate.split("_")) & _GENERIC_PREDICATE_TOKENS)
-
-
-def build_verified_template(
-    schema: ValidatedGraphSchema,
-    document_example: str,
-) -> tuple[type[BaseModel], str]:
-    """Render, verify, and load a deterministic template with fixed entity classes."""
-    draft = _build_template_spec(schema, document_example)
+def build_verified_template(document_example: str) -> tuple[type[BaseModel], str]:
+    """Render, verify, and load the fixed comprehensive study-node template."""
+    draft = _build_template_spec(document_example)
     repaired, _report = repair_draft(draft.model_dump(mode="json"), strict=False)
     source = render_template(repaired)
     verification = verify_template_source(source, root_class="StudyDocument", spec=repaired)
@@ -153,46 +70,15 @@ def build_verified_template(
     return _load_template(source), source
 
 
-def _build_template_spec(
-    schema: ValidatedGraphSchema,
-    document_example: str,
-) -> TemplateSpec:
-    """Compose the fixed node ontology and append only validated dynamic edges."""
-    node_models = [
-        _node_model(node_type, schema.examples[node_type])
-        for node_type in ("person", "place", "entity", "concept")
-    ]
-    models_by_name = {model.name: model for model in node_models}
-    used_fields: dict[str, set[str]] = {
-        model.name: {field.name for field in model.fields} for model in node_models
-    }
-
-    for relation in schema.relations:
-        source_model = _MODEL_BY_NODE_TYPE[relation.source_type]
-        target_model = _MODEL_BY_NODE_TYPE[relation.target_type]
-        field_name = _unique_edge_field(relation.predicate.lower(), used_fields[source_model])
-        models_by_name[source_model].fields.append(
-            FieldSpec(
-                name=field_name,
-                type=target_model,
-                is_list=True,
-                description=(
-                    f"Look for targets that {relation.description.rstrip('.').lower()}. "
-                    "Reference only entities already evidenced by the document."
-                ),
-                role="edge",
-                edge_label=relation.predicate,
-                reference=True,
-                evidence=[relation.evidence],
-            )
-        )
-
+def _build_template_spec(document_example: str) -> TemplateSpec:
+    """Compose a fixed flat ontology that prioritizes comprehensive study coverage."""
+    node_models = [_node_model(node_type) for node_type in _MODEL_BY_NODE_TYPE]
     root = ModelSpec(
         name="StudyDocument",
         kind="root",
         docstring=(
-            "The single study document. It contains only semantically important people, places, "
-            "named entities, and domain-specific concepts found in the source."
+            "The single study document. It contains every distinct person, place, named entity, "
+            "and domain concept that helps a student understand, recall, or connect its content."
         ),
         identity_fields=["title"],
         fields=[
@@ -213,53 +99,65 @@ def _build_template_spec(
     return TemplateSpec(
         root="StudyDocument",
         module_docstring=(
-            "Study-oriented knowledge graph with a fixed four-class node ontology and "
-            "document-specific, evidence-backed relationships."
+            "Comprehensive study-node catalog with a fixed four-class ontology. Relationships "
+            "are synthesized separately after every node is known."
         ),
         models=[_property_model(), *node_models, root],
         needs_root_list_dedup=["people", "places", "entities", "concepts"],
-        generator={"name": "proxus-controlled-template", "version": 1},
+        generator={"name": "proxus-study-nodes", "version": 2},
     )
 
 
 def _property_model() -> ModelSpec:
-    """Create the embedded key/value component used for dynamic node characteristics."""
+    """Create the embedded key/value component for non-duplicated study characteristics."""
     return ModelSpec(
         name="NodeProperty",
         kind="component",
         docstring=(
-            "One explicit characteristic of a node, such as a role, date, identifier, category, "
-            "or defining rule. It is not a relationship to another graph node."
+            "One concise study-relevant characteristic of a node. It may be directly stated or "
+            "reasonably inferred from the document, but must not duplicate another property."
         ),
         fields=[
             FieldSpec(
                 name="key",
-                description="Use a concise characteristic name stated or directly implied.",
+                description=(
+                    "Use one short canonical characteristic name; never repeat or paraphrase an "
+                    "existing key for the same node."
+                ),
             ),
             FieldSpec(
                 name="value",
-                description="Copy the characteristic value concisely and faithfully.",
+                description=(
+                    "Give a concise useful value consistent with the document; pedagogical "
+                    "inference is allowed."
+                ),
             ),
         ],
         provenance="user",
     )
 
 
-def _node_model(node_type: GraphNodeType, examples: list[str]) -> ModelSpec:
-    """Create one controlled entity class with shared study-oriented properties."""
+def _node_model(node_type: GraphNodeType) -> ModelSpec:
+    """Create one exhaustive fixed entity class with shared study-oriented properties."""
     model_name = _MODEL_BY_NODE_TYPE[node_type]
     definitions = {
-        "person": "A specifically named natural person. It is not an organization or role name.",
+        "person": (
+            "Every specifically named natural person useful for studying the document, including "
+            "authors, researchers, historical figures, and other actors. Never use roles as names."
+        ),
         "place": (
-            "A specifically named physical or administrative location. It is not an organization."
+            "Every specifically named physical or administrative location useful for studying "
+            "the document. Organizations and institutions are not places."
         ),
         "entity": (
-            "A specifically named organization, institution, product, law, standard, system, or "
-            "other proper entity. It is not a person, place, or abstract concept."
+            "Every named organization, institution, product, law, standard, system, project, or "
+            "technology useful for studying the document. People, places, and abstract ideas are "
+            "not named entities."
         ),
         "concept": (
-            "A domain-specific idea, method, doctrine, technology, or technical term carrying "
-            "meaning needed to study the document. It is not a generic common noun."
+            "Every distinct study-relevant idea, method, doctrine, process, capability, task, "
+            "outcome, field, or technical term. Extract concepts needed to explain relationships, "
+            "not only headline topics."
         ),
     }
     return ModelSpec(
@@ -272,26 +170,28 @@ def _node_model(node_type: GraphNodeType, examples: list[str]) -> ModelSpec:
             FieldSpec(
                 name="name",
                 role="identity",
-                description="Copy the canonical name or term verbatim from the document.",
-                examples=examples,
+                description="Use one concise canonical name or term present in the document.",
             ),
             FieldSpec(
                 name="aliases",
                 is_list=True,
-                description="Collect only explicit alternative names used in the document.",
+                description="Collect explicit alternative names without repeating the main name.",
                 normalizer="string_list",
             ),
             FieldSpec(
                 name="description",
-                description="Summarize why this node matters in this document in one sentence.",
+                description=(
+                    "Explain in one concise sentence why this node matters for studying the "
+                    "document; reasonable pedagogical inference is allowed."
+                ),
             ),
             FieldSpec(
                 name="properties",
                 type="NodeProperty",
                 is_list=True,
                 description=(
-                    "Extract the node's main explicit characteristics as key/value pairs; omit "
-                    "facts that instead connect it to another node."
+                    "Collect useful characteristics as unique key/value pairs. Prefer study value "
+                    "and concise inference; do not encode relationships to other nodes here."
                 ),
             ),
         ],
@@ -305,7 +205,10 @@ def _root_edge(name: str, target: str, label: str) -> FieldSpec:
         name=name,
         type=target,
         is_list=True,
-        description="Collect only high-value instances needed to understand or study the source.",
+        description=(
+            "Collect every distinct instance that helps explain, remember, compare, or connect "
+            "the document's subject matter."
+        ),
         role="edge",
         edge_label=label,
     )
@@ -319,17 +222,6 @@ def _root_field(node_type: GraphNodeType) -> Literal["people", "places", "entiti
         "entity": "entities",
         "concept": "concepts",
     }[node_type]
-
-
-def _unique_edge_field(candidate: str, used: set[str]) -> str:
-    """Return a deterministic field name when predicates repeat on one source class."""
-    field_name = candidate if candidate not in used else f"relation_{candidate}"
-    suffix = 2
-    while field_name in used:
-        field_name = f"relation_{candidate}_{suffix}"
-        suffix += 1
-    used.add(field_name)
-    return field_name
 
 
 def _load_template(source: str) -> type[BaseModel]:
