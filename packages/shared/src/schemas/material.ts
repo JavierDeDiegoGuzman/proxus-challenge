@@ -9,12 +9,20 @@ export const PdfMaterial = Schema.Struct({
 });
 export type PdfMaterial = typeof PdfMaterial.Type;
 
+export const MAX_PDF_UPLOAD_SIZE = 10 * 1024 * 1024;
+
+export const UploadPdfMaterialRequest = Schema.Struct({
+  fileName: Schema.String,
+  mediaType: Schema.Literal("application/pdf"),
+  contentBase64: Schema.String
+});
+
 export const PageImage = Schema.Struct({
   page: Schema.Number,
   mediaType: Schema.Literal("image/png"),
   data: Schema.String
 });
-export type PageImage = typeof PageImage.Type;
+export type UploadPdfMaterialRequest = typeof UploadPdfMaterialRequest.Type;
 
 export const MaterialPageImages = Schema.Struct({
   type: Schema.Literal("material-page-images"),
