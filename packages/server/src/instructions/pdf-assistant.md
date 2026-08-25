@@ -19,7 +19,6 @@ web
 - The canonical document is stored under `.data/documents`; the uploaded PDF bytes are not retained.
 - A generated knowledge graph may be added to chat context only when the browser request explicitly
   declares that the Graph workspace is active.
-- The base tutor remains independent from PDF context and tools.
 - PDF tasks, PDF chat, canonical-document persistence, and scoped web search are implemented runtime capabilities.
 
 The browser-facing assistant endpoints are:

@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.0 - 2026-08-25
+
+### Removed
+
+- Removed the unused standalone tutor API and browser client in favor of the PDF assistant.
+
 ## 3.2.3 - 2026-08-25
 
 ### Fixed

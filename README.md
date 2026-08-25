@@ -1,6 +1,6 @@
 # Proxus Product Engineer Challenge
 
-Aplicación fullstack inspirada en Proxus con tutor académico, asistente PDF streaming, workspace de lectura y artefactos de estudio.
+Aplicación fullstack inspirada en Proxus con asistente PDF streaming, workspace de lectura y artefactos de estudio.
 
 El objetivo del repo no es ser una app cerrada, sino una base razonable para que una persona candidata pueda demostrar criterio de producto, arquitectura fullstack y uso pragmático de AI.
 
@@ -20,7 +20,7 @@ El objetivo del repo no es ser una app cerrada, sino una base razonable para que
 ```txt
 packages/
   shared/      # Schemas y contratos HTTP compartidos entre server y web
-  server/      # Backend Node + Effect, tutor agent, materiales y artifacts
+  server/      # Backend Node + Effect, asistente PDF, materiales y artifacts
   web/         # App React + proxy /api hacia el backend
 
 services/
@@ -31,7 +31,6 @@ docs/
   architecture.md     # Mapa de arquitectura actual
   development.md      # Setup, scripts y troubleshooting
   effect-primer.md    # Lectura rápida de Effect para este repo
-  ai-agent.md         # Cómo funciona el tutor con AgentService y OpenRouter
   api.md              # Endpoints principales
   testing.md          # Checks y QA manual
   data.md             # Datos locales y storage
@@ -101,7 +100,7 @@ pnpm --filter @proxus/server run test:pdf-processor
 1. Lee [`docs/getting-started.md`](./docs/getting-started.md) para configurar el entorno y probar la aplicación.
 2. Lee [`docs/architecture.md`](./docs/architecture.md) para ubicarte en paquetes y capas.
 3. Si Effect no te resulta familiar, lee [`docs/effect-primer.md`](./docs/effect-primer.md) y [`docs/resources.md`](./docs/resources.md).
-4. Ejecuta `pnpm run dev`, crea un proyecto y prueba el workspace PDF; usa [`docs/testing.md`](./docs/testing.md) para verificar el endpoint del tutor.
+4. Ejecuta `pnpm run dev`, crea un proyecto y prueba el workspace PDF siguiendo [`docs/testing.md`](./docs/testing.md).
 5. Si necesitas más detalle sobre storage local, sigue [`docs/data.md`](./docs/data.md); no subas `.data`.
 6. Antes de entregar cambios, ejecuta [`docs/testing.md`](./docs/testing.md).
 

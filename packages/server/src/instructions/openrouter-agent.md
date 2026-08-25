@@ -5,10 +5,10 @@ These instructions apply to server-side AI agent and OpenRouter work routed here
 ## Scope and current state
 
 - OpenRouter is the canonical LLM gateway for server-side agents.
-- The supported tutor path depends on the provider-neutral `AgentService` domain contract.
+- The supported PDF assistant path depends on the provider-neutral `AgentService` domain contract.
 - `OpenRouterAgentService` implements that contract with `@openrouter/agent` under `src/infra/agents`.
 - Effect owns dependency injection, configuration, typed errors, lifecycle, cancellation, and streaming composition.
-- The base conversational tutor has no tools. The implemented PDF assistant runtime is specified separately in `pdf-assistant.md` and grants web search only to `expand` and `chat`.
+- The implemented PDF assistant runtime is specified separately in `pdf-assistant.md` and grants web search only to `expand` and `chat`.
 
 The supported dependency flow is:
 
@@ -74,7 +74,7 @@ OPENROUTER_TIMEOUT_MS
 
 ## Current runtime and scoped tool approval
 
-Do **not** implement, register, or configure tools for the current base tutor. Outside the PDF assistant exception below, prohibited capabilities include:
+Do **not** implement, register, or configure tools outside the PDF assistant exception below. Prohibited capabilities include:
 
 ```text
 application tools
@@ -88,7 +88,7 @@ tool approval / HITL
 tool-specific schemas
 ```
 
-The only approved exception is OpenRouter server-side web search using the Perplexity engine for the PDF assistant `expand` and `chat` skills. Search-engine selection remains independent from model selection. `summarize`, `simplify`, and the base tutor remain tool-free.
+The only approved tool is OpenRouter server-side web search using the Perplexity engine for the PDF assistant `expand` and `chat` skills. Search-engine selection remains independent from model selection. `summarize` and `simplify` remain tool-free.
 
 ## Schema policy
 
@@ -141,7 +141,7 @@ Validate at minimum:
 - streaming produces the provider-neutral application contract;
 - timeout and cancellation behavior remain bounded;
 - application and domain modules contain no OpenRouter SDK types;
-- the current base tutor remains tool-free and no unapproved tools were introduced.
+- tool-free PDF skills remain tool-free and no unapproved tools were introduced.
 - only PDF `expand` and `chat` requests translate the provider-neutral `web-search` capability into Perplexity-backed `openrouter:web_search`.
 - complete model failures become stable public assistant-unavailable errors without provider diagnostics.
 

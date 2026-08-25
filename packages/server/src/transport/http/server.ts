@@ -1,10 +1,9 @@
-import { Effect, Layer, Schema, Stream } from "effect";
+import { Layer } from "effect";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { createServer } from "node:http";
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/unstable/http";
+import { HttpRouter } from "effect/unstable/http";
 import { HttpApiBuilder, HttpApiScalar } from "effect/unstable/httpapi";
-import { ProxusApi, TutorChatRequest, TutorChatStreamEvent } from "@proxus/shared";
-import { TutorChatService, TutorChatServiceLive } from "../../domain/agents/academic-tutor/tutor-chat-service.ts";
+import { ProxusApi } from "@proxus/shared";
 import { PdfAssistantServiceLive } from "../../domain/agents/pdf-assistant/pdf-assistant-service.ts";
 import { FileArtifactRepository } from "../../infra/artifacts/file-artifact-repository.ts";
 import { OpenRouterAgentServiceLive } from "../../infra/agents/openrouter-agent-service.ts";
@@ -28,32 +27,9 @@ const DocsRoute = HttpApiScalar.layer(ProxusApi, {
   path: "/docs"
 });
 
-const encoder = new TextEncoder();
+const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, PdfAssistantRoutes);
 
-const encodeNdjson = (event: TutorChatStreamEvent) =>
-  encoder.encode(`${JSON.stringify(Schema.encodeSync(TutorChatStreamEvent)(event))}\n`);
-
-const TutorStreamRoute = HttpRouter.add("POST", "/api/tutor/chat/stream", () =>
-  Effect.gen(function* () {
-    const input = yield* HttpServerRequest.schemaBodyJson(TutorChatRequest);
-    const tutor = yield* TutorChatService;
-    const body = tutor.streamMessage(input).pipe(
-      Stream.map(encodeNdjson)
-    );
-
-    return HttpServerResponse.stream(body, {
-      contentType: "application/x-ndjson",
-      headers: {
-        "cache-control": "no-cache",
-        "x-accel-buffering": "no"
-      }
-    });
-  })
-);
-
-const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, TutorStreamRoute, PdfAssistantRoutes);
-
-const DomainLive = Layer.mergeAll(TutorChatServiceLive, PdfAssistantServiceLive).pipe(
+const DomainLive = PdfAssistantServiceLive.pipe(
   Layer.provide(OpenRouterAgentServiceLive)
 );
 

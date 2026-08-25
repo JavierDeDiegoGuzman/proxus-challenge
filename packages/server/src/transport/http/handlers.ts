@@ -5,7 +5,6 @@ import {
   type CanonicalDocument,
   type PdfDocumentStorageUnavailableError
 } from "@proxus/shared";
-import { TutorChatService } from "../../domain/agents/academic-tutor/tutor-chat-service.ts";
 import { ArtifactRepository, type Artifact } from "../../domain/artifacts/artifact.ts";
 import { MaterialRepository } from "../../domain/materials/material.ts";
 import {
@@ -57,18 +56,6 @@ export function persistDocumentExtraction(
     return extraction.document;
   });
 }
-
-export const TutorHttpHandlers = HttpApiBuilder.group(
-  ProxusApi,
-  "tutor",
-  Effect.fn(function* (handlers) {
-    const tutor = yield* TutorChatService;
-
-    return handlers.handle("chat", ({ payload }) =>
-      tutor.sendMessage(payload).pipe(Effect.orDie)
-    );
-  })
-);
 
 export const MaterialsHttpHandlers = HttpApiBuilder.group(
   ProxusApi,
@@ -149,7 +136,6 @@ export const DocumentsHttpHandlers = HttpApiBuilder.group(
 );
 
 export const HttpHandlersLive = Layer.mergeAll(
-  TutorHttpHandlers,
   MaterialsHttpHandlers,
   ArtifactsHttpHandlers,
   DocumentsHttpHandlers
