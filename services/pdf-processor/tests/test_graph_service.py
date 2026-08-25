@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, get_args
 
 import networkx as nx
 import pytest
@@ -69,8 +69,9 @@ def test_template_generation_verifies_fixed_entities_and_dynamic_edge() -> None:
     HOW:
     1. Creates a validated schema containing one Person-to-Concept CREATED relationship.
     2. Generates the template through draft repair, deterministic rendering, and verification.
-    3. Rebuilds the returned root model's JSON Schema to prove it is executable by Docling Graph.
-    4. Verifies all fixed entity classes, the embedded NodeProperty component, and the CREATED
+    3. Builds JSON Schema for every fixed entity model independently, matching dense extraction.
+    4. Builds the returned root model's JSON Schema to prove it is executable by Docling Graph.
+    5. Verifies all fixed entity classes, the embedded NodeProperty component, and the CREATED
        edge metadata are present in the generated schema source.
     """
     schema = ValidatedGraphSchema(
@@ -79,6 +80,10 @@ def test_template_generation_verifies_fixed_entities_and_dynamic_edge() -> None:
     )
 
     template, source = build_verified_template(schema, "Graph lesson")
+    for field_name in ("people", "places", "entities", "concepts"):
+        entity_model = get_args(template.model_fields[field_name].annotation)[0]
+        assert entity_model.__pydantic_complete__
+        entity_model.model_json_schema()
     json_schema = template.model_json_schema()
 
     assert template.__name__ == "StudyDocument"

@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.2.2 - 2026-08-25
+
+### Fixed
+
+- Allowed generated graph entity models to validate independently during dense extraction.
+
 ## 3.1.1 - 2026-08-24
 
 ### Fixed

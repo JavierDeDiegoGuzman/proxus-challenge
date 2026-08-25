@@ -340,5 +340,13 @@ def _load_template(source: str) -> type[BaseModel]:
     template: Any = module.StudyDocument
     if not isinstance(template, type) or not issubclass(template, BaseModel):
         raise ValueError("Verified template did not expose StudyDocument")
-    template.model_rebuild(_types_namespace=module.__dict__)
+    # Dense extraction validates entity classes independently, so resolve every generated model
+    # against the local module namespace without exposing concurrent templates through sys.modules.
+    for value in module.__dict__.values():
+        if (
+            isinstance(value, type)
+            and issubclass(value, BaseModel)
+            and value.__module__ == module.__name__
+        ):
+            value.model_rebuild(_types_namespace=module.__dict__)
     return template
