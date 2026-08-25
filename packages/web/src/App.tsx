@@ -47,29 +47,7 @@ export interface PdfProject {
   readonly messages: readonly WorkspaceChatMessage[];
 }
 
-const INITIAL_PROJECTS: readonly PdfProject[] = [
-  {
-    id: "cellular-respiration",
-    title: "Cellular respiration",
-    highlights: [],
-    notes: [],
-    messages: []
-  },
-  {
-    id: "organic-chemistry",
-    title: "Organic chemistry",
-    highlights: [],
-    notes: [],
-    messages: []
-  },
-  {
-    id: "european-history",
-    title: "European history",
-    highlights: [],
-    notes: [],
-    messages: []
-  }
-];
+const INITIAL_PROJECTS: readonly PdfProject[] = [];
 
 /** Coordinates project state and the responsive PDF study workspace. */
 export function App() {
@@ -307,23 +285,23 @@ export function App() {
             <p className="panel-eyebrow">{activeProject?.fileName === undefined ? "Project" : "Reading"}</p>
             <h1 className="truncate">{activeProject?.fileName ?? activeProject?.title ?? "No project selected"}</h1>
           </div>
+          {activeProject?.contentHash !== undefined && (
+            <div className="workspace-mode-switch" role="group" aria-label="Workspace view">
+              <button
+                className={workspaceMode === "text" ? "is-active" : ""}
+                type="button"
+                aria-pressed={workspaceMode === "text"}
+                onClick={() => changeWorkspaceMode("text")}
+              >Texto</button>
+              <button
+                className={workspaceMode === "graph" ? "is-active" : ""}
+                type="button"
+                aria-pressed={workspaceMode === "graph"}
+                onClick={() => changeWorkspaceMode("graph")}
+              >Grafo</button>
+            </div>
+          )}
           <div className="workspace-header-actions">
-            {activeProject?.contentHash !== undefined && (
-              <div className="workspace-mode-switch" role="group" aria-label="Workspace view">
-                <button
-                  className={workspaceMode === "text" ? "is-active" : ""}
-                  type="button"
-                  aria-pressed={workspaceMode === "text"}
-                  onClick={() => changeWorkspaceMode("text")}
-                >Texto</button>
-                <button
-                  className={workspaceMode === "graph" ? "is-active" : ""}
-                  type="button"
-                  aria-pressed={workspaceMode === "graph"}
-                  onClick={() => changeWorkspaceMode("graph")}
-                >Grafo</button>
-              </div>
-            )}
             {activeProject?.pageCount !== undefined && (
               <span className="workspace-page-count">{activeProject.pageCount} pages</span>
             )}
