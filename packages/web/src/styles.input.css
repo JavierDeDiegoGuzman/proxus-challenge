@@ -1,11 +1,74 @@
+@import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
+
+/* El tema es manual (atributo, no solo prefers-color-scheme), así que dark: se redefine para
+   seguir el mismo atributo que usan los tokens de @theme, no el media query por defecto. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @source "./**/*.{ts,tsx,html}";
 @source "../node_modules/streamdown/dist/*.js";
 
+@theme {
+  --font-sans: "Montserrat", ui-sans-serif, system-ui, sans-serif;
+
+  /* Marca */
+  --color-brand:            #793EF9;
+  --color-brand-strong:     #9900A1;
+  --color-brand-soft:       #EAD9FF;
+  --color-on-brand:         #FFFFFF;
+
+  /* Superficies, tema claro */
+  --color-canvas:           #F8FAFC;
+  --color-surface:          #FFFFFF;
+  --color-surface-muted:    #F3F4F6;
+  --color-border:           #E5E7EB;
+  --color-border-strong:    #D1D5DB;
+
+  /* Texto, tema claro */
+  --color-heading:          #111827;
+  --color-body:             #1F2937;
+  --color-muted:            #6B7280;
+  --color-disabled:         #9CA3AF;
+
+  /* Semánticos */
+  --color-success:          #22C55E;
+  --color-danger:           #EF4444;
+  --color-warning:          #FF9800;
+  --color-accent-gold:      #D4AF37;
+
+  /* Texto en success/danger/warning: --color-success, --color-danger y --color-warning como texto
+     no llegan a AA en el tema claro, ni siquiera sobre su propio tinte al 15% (2.0:1, 3.76:1 y
+     1.92:1). F1-24 permite ajustar el token cuando falla: estas variantes de texto son invariantes
+     de tema, igual que success/danger/warning. Medido sobre bg-{success,danger,warning}/10..20. */
+  --color-success-ink:      #166534;
+  --color-danger-ink:       #B91C1C;
+  --color-warning-ink:      #92400E;
+}
+
 @layer base {
-  :root {
+  :root { color-scheme: light; }
+
+  /* Carbón violeta (fase 5, decisión 4 y §4.3): sustituye el azul tinta anterior. Contrastes medidos
+     antes de escribir el plan: heading/canvas 17.03:1, body/canvas 13.17:1, muted/canvas 7.13:1,
+     brand/canvas 6.82:1, on-brand/brand 6.76:1 y border-strong/surface 3.06:1. Los tokens semánticos
+     (success/danger/warning-ink) se vuelven a medir en sus combinaciones reales durante el QA de cierre. */
+  :root[data-theme="dark"] {
     color-scheme: dark;
+    --color-canvas:        #151218;
+    --color-surface:       #1D1922;
+    --color-surface-muted: #27212D;
+    --color-border:        #39313F;
+    --color-border-strong: #72617D;
+    --color-heading:       #F7F4FA;
+    --color-body:          #DDD7E3;
+    --color-muted:         #A79DAD;
+    --color-disabled:      #746B7A;
+    --color-brand:         #A78BFA;
+    --color-brand-soft:    #302442;
+    --color-on-brand:      #17121D;
+    --color-success-ink:   #A7F3D0;
+    --color-danger-ink:    #FECACA;
+    --color-warning-ink:   #FDE68A;
   }
 
   body {
@@ -15,5 +78,174 @@
   button,
   textarea {
     font: inherit;
+  }
+
+  /* §4.11: foco visible de 2px con offset en todo control interactivo, no solo en IconButton. Los
+     componentes que ya declaran su propio focus-visible (utilidad de Tailwind, más específica) ganan
+     por cascada de capas sin necesidad de excepción aquí. */
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible,
+  [role="button"]:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+}
+
+/* F5-35: el movimiento reducido es una preferencia global. Los componentes no tienen que recordar
+   quitar por separado escalados, giros, highlights o transiciones al añadir una interacción nueva. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Editor de bloque (TipTap). No hay plugin de tipografía, así que el ritmo vertical y los formatos
+   del menú "/" se definen aquí, con los tokens del tema. */
+@layer components {
+  /* Correcciones posteriores a la sesión 4: las tres zonas (sidebar, material, Sym) ya no se separan
+     solo por una línea. El sidebar y el panel de Sym van sobre `surface` y el material sobre `canvas`,
+     un escalón de superficie; el sidebar añade además una sombra muy tenue con el color de heading a
+     baja opacidad. En tema oscuro el escalón de superficie es más marcado y la sombra casi no se ve. */
+  .zone-edge-right {
+    box-shadow: 10px 0 24px -16px color-mix(in srgb, var(--color-heading) 34%, transparent);
+  }
+
+  /* Fase 5: el texto del apunte es lo importante de la pantalla (§4.8, feedback de Iván), así que
+     lleva más cuerpo y más aire que el resto de la interfaz, no el tamaño de un dato secundario. */
+  .tiptap-block {
+    color: var(--color-body);
+    font-size: 1.0625rem;
+    line-height: 1.8;
+    min-height: 2.5rem;
+  }
+
+  .tiptap-block > * + * {
+    margin-top: 0.9em;
+  }
+
+  /* F5-50: el H1 es el encabezado principal de un bloque y tiene que verse mayor que el H2. Sin esta
+     regla se serializaría como `#` pero se leería igual que el texto normal. */
+  .tiptap-block h1 {
+    font-size: 1.875rem;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--color-heading);
+  }
+
+  .tiptap-block h2 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--color-heading);
+  }
+
+  .tiptap-block h3 {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--color-heading);
+  }
+
+  .tiptap-block h4,
+  .tiptap-block h5,
+  .tiptap-block h6 {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--color-heading);
+  }
+
+  .tiptap-block h5,
+  .tiptap-block h6 {
+    color: var(--color-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    font-size: 0.85rem;
+  }
+
+  .tiptap-block ul,
+  .tiptap-block ol {
+    padding-left: 1.4rem;
+  }
+
+  .tiptap-block ul {
+    list-style: disc;
+  }
+
+  .tiptap-block ol {
+    list-style: decimal;
+  }
+
+  .tiptap-block blockquote {
+    border-left: 3px solid var(--color-border-strong);
+    padding-left: 0.9rem;
+    color: var(--color-muted);
+  }
+
+  .tiptap-block a {
+    color: var(--color-brand);
+    text-decoration: underline;
+  }
+
+  .tiptap-block code {
+    background: var(--color-surface-muted);
+    border-radius: 0.3rem;
+    padding: 0.1rem 0.3rem;
+    font-size: 0.85em;
+  }
+
+  .tiptap-block pre {
+    background: var(--color-surface-muted);
+    border-radius: 0.6rem;
+    padding: 0.8rem 1rem;
+    overflow-x: auto;
+  }
+
+  .tiptap-block pre code {
+    background: none;
+    padding: 0;
+  }
+
+  /* Tabla GFM. `.tableWrapper` lo pone TipTap; le damos scroll horizontal para las tablas anchas. */
+  .tiptap-block .tableWrapper {
+    overflow-x: auto;
+  }
+
+  .tiptap-block table {
+    border-collapse: collapse;
+    width: 100%;
+    table-layout: fixed;
+  }
+
+  .tiptap-block th,
+  .tiptap-block td {
+    border: 1px solid var(--color-border-strong);
+    padding: 0.4rem 0.6rem;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .tiptap-block th {
+    background: var(--color-surface-muted);
+    font-weight: 600;
+  }
+
+  /* Celda(s) bajo selección: clase de prosemirror-tables. */
+  .tiptap-block .selectedCell {
+    background: color-mix(in srgb, var(--color-brand) 15%, transparent);
+  }
+
+  /* Pista de "/" en cualquier párrafo vacío que tenga el foco (showOnlyCurrent, por defecto). */
+  .tiptap-block p.is-empty::before {
+    content: attr(data-placeholder);
+    color: var(--color-disabled);
+    float: left;
+    height: 0;
+    pointer-events: none;
   }
 }

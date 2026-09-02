@@ -9,7 +9,11 @@
     "agent:math": "node --env-file=../../.env --import tsx src/domain/agents/math.ts",
     "agent:tutor": "node --env-file=../../.env --import tsx src/domain/agents/academic-tutor.ts",
     "dev": "node --env-file=../../.env --import tsx src/index.ts",
-    "eval:tutor:artifact-authoring": "node --env-file=../../.env --import tsx src/domain/agents/academic-tutor/evals/artifact-authoring.eval.ts",
+    "eval:judge": "node --env-file=../../.env --import tsx src/domain/artifacts/open-answer-judge.eval.ts",
+    "eval:assessments": "node --env-file=../../.env --import tsx src/domain/artifacts/assessment-generation.eval.ts",
+    "eval:notes": "node --env-file=../../.env --import tsx src/domain/artifacts/note-generation.eval.ts",
+    "eval:tutor:behaviour": "node --env-file=../../.env --import tsx src/domain/agents/academic-tutor/evals/tutor-behaviour.eval.ts",
+    "index:materials": "node --env-file=../../.env --import tsx src/scripts/index-materials.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

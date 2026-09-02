@@ -8,10 +8,18 @@
     "dev": "pnpm --parallel --filter @proxus/server --filter @proxus/web run dev",
     "prepare": "effect-language-service patch",
     "typecheck": "pnpm -r typecheck",
-    "typecheck:root": "tsc --noEmit"
+    "test": "node --import tsx --test \"packages/*/src/**/*.test.ts\"",
+    "test:guardarrailes": "node --import tsx scripts/test-guardarrailes.mjs",
+    "measure:tokens": "node --env-file=.env --import tsx scripts/measure-tokens.mjs",
+    "fixture:materials": "node packages/server/fixtures/make-fixture.mjs",
+    "fixture:demo": "node packages/server/fixtures/make-demo-fixture.mjs",
+    "fixture:inyeccion": "node packages/server/fixtures/make-injection-fixture.mjs",
+    "seed:demo": "node scripts/seed-demo.mjs",
+    "index:materials": "pnpm --filter @proxus/server run index:materials"
   },
   "devDependencies": {
     "@effect/language-service": "^0.86.2",
+    "@proxus/shared": "workspace:*",
     "@types/node": "^25.9.3",
     "tsx": "^4.22.4",
     "typescript": "^5"

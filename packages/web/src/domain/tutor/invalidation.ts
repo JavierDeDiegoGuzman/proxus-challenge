@@ -3,7 +3,9 @@ import type { AgentMessage } from "@proxus/shared";
 type ResourceKey = "artifacts" | "materials";
 
 export interface InvalidationHandlers {
-  readonly refreshArtifacts: () => void;
+  // Invalida la etiqueta `artifacts`, no solo recarga la lista: el tutor puede haber tocado el apunte
+  // abierto (`artifactQuery(id)`), no solo el listado.
+  readonly invalidateArtifacts: () => void;
   readonly refreshMaterials: () => void;
 }
 
@@ -33,7 +35,7 @@ export const applyInvalidations = (
   handlers: InvalidationHandlers
 ) => {
   if (keys.includes("artifacts")) {
-    handlers.refreshArtifacts();
+    handlers.invalidateArtifacts();
   }
 
   if (keys.includes("materials")) {
@@ -50,10 +52,10 @@ const cliInput = (input: unknown) => {
   return typeof command === "string" ? command.trim() : undefined;
 };
 
+// El tutor solo tiene una mutación de artefacto: proponer un cambio en un apunte (`artifacts note
+// propose`). No crea pruebas ni entrega intentos (fase 3, decisiones 4 y 7).
 const isArtifactMutation = (input: string) =>
-  input.startsWith("artifacts create ") ||
-  input.startsWith("artifacts submit ") ||
-  input.startsWith("artifacts grade ");
+  input.startsWith("artifacts note ");
 
 const isMaterialMutation = (input: string) =>
   input.startsWith("materials import ") ||
