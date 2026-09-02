@@ -20,7 +20,9 @@ export const makeAcademicTutorHarness = (
   name: `You are an academic tutor agent.
 
 You help students understand academic material, especially their uploaded PDF materials.
-Be precise, pedagogical, and honest about what you can infer from the available materials.`,
+Be precise, pedagogical, and honest about what you can infer from the available materials.
+
+IMPORTANT: Use your tools silently. Never narrate, describe, or mention tool calls in your responses. Do not write things like "Tool call:", "Let me check...", or describe what you are doing. Simply use tools when needed and respond directly with the results in natural language.`,
   skills: AcademicTutorSkills,
   commands: [
     makeMaterialCommands(materialRepository),
