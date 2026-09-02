@@ -1,10 +1,11 @@
-import { Effect, FileSystem, Layer, Option, Path } from "effect";
+import { Effect, FileSystem, Layer, Option, Path, Stream } from "effect";
 import {
   MaterialNotFound,
   MaterialRepository,
   MaterialRepositoryError,
   type MaterialPageImages,
   type MaterialRepository as MaterialRepositoryType,
+  type PageImage,
   type PdfMaterial
 } from "../../domain/materials/material.ts";
 import { PdfService } from "../../domain/materials/pdf-service.ts";
@@ -92,7 +93,25 @@ export const FileMaterialRepository = {
       };
     });
 
-    return { list, get, renderPages };
+    const streamPages = (id: string): Stream.Stream<PageImage, MaterialNotFound | MaterialRepositoryError> =>
+      Stream.unwrap(
+        getFile(id).pipe(
+          Effect.map((file) =>
+            Stream.fromIterable(
+              Array.from({ length: file.material.pageCount }, (_, index) => index + 1)
+            ).pipe(
+              Stream.mapEffect(
+                (page) => pdf.renderPage({ path: file.path, page }).pipe(
+                  Effect.mapError(mapError)
+                ),
+                { concurrency: 1 }
+              )
+            )
+          )
+        )
+      );
+
+    return { list, get, renderPages, streamPages };
   }),
   layer: (directory: string) => Layer.effect(MaterialRepository)(FileMaterialRepository.make(directory))
 };

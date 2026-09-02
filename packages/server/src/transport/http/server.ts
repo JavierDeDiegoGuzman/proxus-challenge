@@ -4,7 +4,8 @@ import { createServer } from "node:http";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/unstable/http";
 import { HttpApiBuilder, HttpApiScalar } from "effect/unstable/httpapi";
 import { LanguageModel } from "effect/unstable/ai";
-import { ProxusApi, TutorChatRequest, TutorChatStreamEvent } from "@proxus/shared";
+import { MaterialPagesStreamEvent, ProxusApi, TutorChatRequest, TutorChatStreamEvent } from "@proxus/shared";
+import { MaterialRepository } from "../../domain/materials/material.ts";
 import { GeminiModel } from "../../domain/agents/gemini.ts";
 import { TutorChatService, TutorChatServiceLive } from "../../domain/agents/academic-tutor/tutor-chat-service.ts";
 import { FileArtifactRepository } from "../../infra/artifacts/file-artifact-repository.ts";
@@ -47,7 +48,35 @@ const TutorStreamRoute = HttpRouter.add("POST", "/api/tutor/chat/stream", () =>
   })
 );
 
-const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, TutorStreamRoute);
+const encodeMaterialPagesNdjson = (event: MaterialPagesStreamEvent) =>
+  encoder.encode(`${JSON.stringify(Schema.encodeSync(MaterialPagesStreamEvent)(event))}\n`);
+
+const MaterialPagesStreamRoute = HttpRouter.add("GET", "/api/materials/:id/pages/stream", () =>
+  Effect.gen(function* () {
+    const { id } = yield* HttpRouter.schemaPathParams(Schema.Struct({ id: Schema.String }));
+    const materials = yield* MaterialRepository;
+    const material = yield* materials.get(id);
+    const startEvent: MaterialPagesStreamEvent = { type: "start", material };
+    const doneEvent: MaterialPagesStreamEvent = { type: "done" };
+    const body = Stream.make(startEvent).pipe(
+      Stream.concat(materials.streamPages(id).pipe(
+        Stream.map((page): MaterialPagesStreamEvent => ({ type: "page", page }))
+      )),
+      Stream.concat(Stream.make(doneEvent)),
+      Stream.map(encodeMaterialPagesNdjson)
+    );
+
+    return HttpServerResponse.stream(body, {
+      contentType: "application/x-ndjson",
+      headers: {
+        "cache-control": "no-cache",
+        "x-accel-buffering": "no"
+      }
+    });
+  }).pipe(Effect.orDie)
+);
+
+const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, TutorStreamRoute, MaterialPagesStreamRoute);
 
 const DomainLive = Layer.mergeAll(
   TutorChatServiceLive,

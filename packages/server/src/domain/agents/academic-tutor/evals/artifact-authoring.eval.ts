@@ -1,4 +1,4 @@
-import { Console, Context, Data, Effect, Layer, Ref, Schema } from "effect";
+import { Console, Context, Data, Effect, Layer, Ref, Schema, Stream } from "effect";
 import { GeminiModel } from "../../gemini.ts";
 import { AgentSession } from "../../harness/index.ts";
 import { type AgentMessage } from "../../harness/message.ts";
@@ -162,6 +162,16 @@ const InMemoryArtifactRepository = Layer.effect(
         })
       );
 
+    const deleteArtifact = (id: string): Effect.Effect<void, ArtifactRepositoryError> =>
+      getArtifact(id).pipe(
+        Effect.andThen(() =>
+          Ref.update(ref, (state) => ({
+            ...state,
+            artifacts: state.artifacts.filter((candidate) => candidate.id !== id)
+          }))
+        )
+      );
+
     const listArtifacts = (input?: ListArtifactsInput): Effect.Effect<readonly Artifact[], ArtifactRepositoryError> =>
       Ref.get(ref).pipe(
         Effect.map((state) => input?.kind === undefined
@@ -236,6 +246,7 @@ const InMemoryArtifactRepository = Layer.effect(
       createArtifact,
       saveArtifact,
       getArtifact,
+      deleteArtifact,
       listArtifacts,
       submitAttempt,
       saveAttempt,
@@ -274,6 +285,18 @@ const makeMaterialRepository = (materials: readonly MaterialFixture[]) => Materi
       material: toPdfMaterial(material),
       pages: renderedPages
     });
+  },
+  streamPages: (id) => {
+    const material = materials.find((candidate) => candidate.id === id);
+    if (material === undefined) {
+      return Stream.fail(new MaterialNotFound({ materialId: id }));
+    }
+
+    return Stream.fromIterable(material.pages.map((fixturePage) => ({
+      page: fixturePage.page,
+      mediaType: "image/png" as const,
+      data: `data:image/png;base64,${btoa(fixturePage.text)}`
+    })));
   }
 });
 

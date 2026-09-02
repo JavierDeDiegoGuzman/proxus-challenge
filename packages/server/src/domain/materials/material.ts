@@ -1,4 +1,4 @@
-import { Context, Data, Effect } from "effect";
+import { Context, Data, Effect, Stream } from "effect";
 
 export interface PdfMaterial {
   readonly id: string;
@@ -40,6 +40,9 @@ export interface MaterialRepository {
     id: string,
     pages: readonly number[]
   ) => Effect.Effect<MaterialPageImages, MaterialNotFound | MaterialRepositoryError>;
+  readonly streamPages: (
+    id: string
+  ) => Stream.Stream<PageImage, MaterialNotFound | MaterialRepositoryError>;
 }
 
 export const MaterialRepository = Context.Service<MaterialRepository>(

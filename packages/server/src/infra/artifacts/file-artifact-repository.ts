@@ -146,6 +146,15 @@ export const FileArtifactRepository = {
       return attempts.filter((attempt) => artifactId === undefined || attempt.artifactId === artifactId);
     });
 
+    const deleteArtifact = (id: string) => Effect.gen(function* () {
+      const filePath = artifactPath(id);
+      const exists = yield* fs.exists(filePath).pipe(Effect.mapError(mapStorageError));
+      if (!exists) {
+        return yield* new ArtifactNotFound({ artifactId: id });
+      }
+      yield* fs.remove(filePath).pipe(Effect.mapError(mapStorageError));
+    });
+
     const gradeAttemptById = (attemptId: string) => Effect.gen(function* () {
       const attempt = yield* readAttemptFile(attemptId);
       const artifact = yield* readArtifactFile(attempt.artifactId);
@@ -158,6 +167,7 @@ export const FileArtifactRepository = {
       createArtifact,
       saveArtifact: writeArtifactFile,
       getArtifact: readArtifactFile,
+      deleteArtifact,
       listArtifacts,
       submitAttempt,
       saveAttempt: writeAttemptFile,

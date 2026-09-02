@@ -28,7 +28,12 @@ export const MaterialsHttpHandlers = HttpApiBuilder.group(
         Effect.map((items) => ({ materials: items })),
         Effect.orDie
       ))
-      .handle("get", ({ params }) => materials.get(params.id).pipe(Effect.orDie));
+      .handle("get", ({ params }) => materials.get(params.id).pipe(Effect.orDie))
+      .handle("pages", ({ params }) => Effect.gen(function* () {
+        const material = yield* materials.get(params.id);
+        const allPages = Array.from({ length: material.pageCount }, (_, i) => i + 1);
+        return yield* materials.renderPages(params.id, allPages);
+      }).pipe(Effect.orDie));
   })
 );
 
@@ -50,6 +55,7 @@ export const ArtifactsHttpHandlers = HttpApiBuilder.group(
         Effect.orDie
       ))
       .handle("get", ({ params }) => artifacts.getArtifact(params.id).pipe(Effect.orDie))
+      .handle("delete", ({ params }) => artifacts.deleteArtifact(params.id).pipe(Effect.orDie))
       .handle("submit", ({ params, payload }) => artifacts.submitAttempt({
         ...payload,
         artifactId: params.id

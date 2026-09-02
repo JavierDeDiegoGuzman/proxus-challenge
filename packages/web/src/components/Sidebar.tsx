@@ -1,28 +1,48 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/unstable/reactivity/AsyncResult";
-import { artifactsQuery } from "../domain/artifacts/atoms.ts";
+import { useState } from "react";
+import { deleteArtifactAction, artifactsQuery } from "../domain/artifacts/atoms.ts";
 import { materialsQuery } from "../domain/materials/atoms.ts";
 
 interface SidebarProps {
   readonly selectedArtifactId: string | null;
+  readonly selectedMaterialId: string | null;
   readonly onSelectArtifact: (artifactId: string) => void;
+  readonly onSelectMaterial: (materialId: string) => void;
+  readonly onOpenChat: () => void;
+  readonly onArtifactDeleted: (artifactId: string) => void;
 }
 
-export function Sidebar({ selectedArtifactId, onSelectArtifact }: SidebarProps) {
+export function Sidebar({ selectedArtifactId, selectedMaterialId, onSelectArtifact, onSelectMaterial, onOpenChat, onArtifactDeleted }: SidebarProps) {
   const materials = useAtomValue(materialsQuery);
   const artifacts = useAtomValue(artifactsQuery);
+  const deleteArtifact = useAtomSet(deleteArtifactAction, { mode: "promise" });
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const tutorClosed = selectedArtifactId !== null || selectedMaterialId !== null;
+
+  const handleDelete = async (id: string) => {
+    try {
+      await deleteArtifact(id);
+      setConfirmDeleteId(null);
+      onArtifactDeleted(id);
+    } catch {
+      // ignore
+    }
+  };
 
   return (
-    <aside className="h-screen overflow-y-auto border-slate-800 border-r bg-slate-950 p-5 max-md:h-auto max-md:max-h-[45vh] max-md:border-r-0 max-md:border-b">
-      <div className="mb-8 flex items-center gap-3">
-        <div className="grid size-10 place-items-center rounded-2xl bg-gradient-to-br from-sky-400 to-indigo-500 font-extrabold text-white">
-          P
+    <aside className="flex h-screen flex-col border-slate-800 border-r bg-slate-950 max-md:h-auto max-md:max-h-[45vh] max-md:border-r-0 max-md:border-b">
+      <div className="flex-1 overflow-y-auto p-5">
+        <div className="mb-8 flex items-center gap-3">
+          <div className="grid size-10 place-items-center rounded-2xl bg-gradient-to-br from-sky-400 to-indigo-500 font-extrabold text-white">
+            P
+          </div>
+          <div>
+            <strong className="block text-slate-100">Proxus Tutor</strong>
+            <span className="block text-slate-400 text-sm">Academic assistant</span>
+          </div>
         </div>
-        <div>
-          <strong className="block text-slate-100">Proxus Tutor</strong>
-          <span className="block text-slate-400 text-sm">Academic assistant</span>
-        </div>
-      </div>
 
       <section className="mb-6">
         <div className="mb-3 flex items-center justify-between gap-4">
@@ -42,8 +62,16 @@ export function Sidebar({ selectedArtifactId, onSelectArtifact }: SidebarProps) 
                   <ul className="grid gap-2 border-slate-800 border-t p-3">
                     {value.materials.map((material) => (
                       <li className="rounded-xl bg-slate-950/70 p-3" key={material.id}>
-                        <strong className="block text-slate-100">{material.title}</strong>
-                        <span className="mt-1 block text-slate-400 text-sm">{material.pageCount} pages · {material.fileName}</span>
+                        <button
+                          className={`w-full text-left transition hover:text-sky-300 ${
+                            selectedMaterialId === material.id ? "text-sky-300" : "text-slate-100"
+                          }`}
+                          type="button"
+                          onClick={() => onSelectMaterial(material.id)}
+                        >
+                          <strong className="block">{material.title}</strong>
+                          <span className="mt-1 block text-slate-400 text-sm">{material.pageCount} pages · {material.fileName}</span>
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -70,18 +98,54 @@ export function Sidebar({ selectedArtifactId, onSelectArtifact }: SidebarProps) 
                   <ul className="grid gap-2 border-slate-800 border-t p-3">
                     {value.artifacts.map((artifact) => (
                       <li key={artifact.id}>
-                        <button
-                          className={`w-full rounded-xl p-3 text-left transition hover:border-sky-500 hover:bg-slate-950 ${
-                            selectedArtifactId === artifact.id
-                              ? "border border-sky-500 bg-sky-950/40"
-                              : "border border-transparent bg-slate-950/70"
-                          }`}
-                          type="button"
-                          onClick={() => onSelectArtifact(artifact.id)}
-                        >
-                          <strong className="block text-slate-100">{artifact.title}</strong>
-                          <span className="mt-1 block text-slate-400 text-sm">{artifact.kind} · {artifact.id}</span>
-                        </button>
+                        {confirmDeleteId === artifact.id
+                          ? (
+                              <div className="rounded-xl border border-red-800 bg-red-950/50 p-3">
+                                <p className="mb-2 text-red-200 text-sm">Delete "{artifact.title}"?</p>
+                                <div className="flex gap-2">
+                                  <button
+                                    className="rounded-lg bg-red-600 px-3 py-1 font-medium text-white text-xs hover:bg-red-500"
+                                    type="button"
+                                    onClick={() => void handleDelete(artifact.id)}
+                                  >
+                                    Yes, delete
+                                  </button>
+                                  <button
+                                    className="rounded-lg border border-slate-600 px-3 py-1 text-slate-300 text-xs hover:border-slate-500"
+                                    type="button"
+                                    onClick={() => setConfirmDeleteId(null)}
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            )
+                          : (
+                              <div
+                                className={`flex items-start gap-2 rounded-xl p-3 transition ${
+                                  selectedArtifactId === artifact.id
+                                    ? "border border-sky-500 bg-sky-950/40"
+                                    : "border border-transparent bg-slate-950/70 hover:border-sky-500 hover:bg-slate-950"
+                                }`}
+                              >
+                                <button
+                                  className="flex-1 text-left"
+                                  type="button"
+                                  onClick={() => onSelectArtifact(artifact.id)}
+                                >
+                                  <strong className="block text-slate-100">{artifact.title}</strong>
+                                  <span className="mt-1 block text-slate-400 text-sm capitalize">{artifact.kind}</span>
+                                </button>
+                                <button
+                                  className="mt-0.5 rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-red-950/50 hover:text-red-400"
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(artifact.id)}
+                                  title="Delete artifact"
+                                >
+                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                                </button>
+                              </div>
+                            )}
                       </li>
                     ))}
                   </ul>
@@ -89,6 +153,20 @@ export function Sidebar({ selectedArtifactId, onSelectArtifact }: SidebarProps) 
               )
         })}
       </section>
+      </div>
+
+      {tutorClosed && (
+        <div className="flex justify-end border-slate-800 border-t p-4">
+          <button
+            className="grid size-12 place-items-center rounded-full bg-sky-500 text-white shadow-lg transition-all hover:bg-sky-400 hover:shadow-xl"
+            type="button"
+            onClick={onOpenChat}
+            title="Open Academic Tutor"
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+          </button>
+        </div>
+      )}
     </aside>
   );
 }

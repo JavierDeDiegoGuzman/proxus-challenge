@@ -27,7 +27,7 @@ pnpm --filter @proxus/server run typecheck
 
 - React app lives in `packages/web/src`.
 - Vite config lives in `packages/web/vite.config.ts`.
-- Tailwind output is generated into `packages/web/src/styles.generated.css` by package scripts.
+- Tailwind is handled by the `@tailwindcss/vite` plugin from `packages/web/src/styles.css`.
 
 ## AI / local config
 

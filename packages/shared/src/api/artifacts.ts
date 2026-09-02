@@ -22,6 +22,11 @@ export class ArtifactsApi extends HttpApiGroup.make("artifacts")
       },
       success: Artifact
     }),
+    HttpApiEndpoint.delete("delete", "/:id", {
+      params: {
+        id: Schema.String
+      }
+    }),
     HttpApiEndpoint.post("submit", "/:id/submit", {
       params: {
         id: Schema.String
@@ -31,4 +36,4 @@ export class ArtifactsApi extends HttpApiGroup.make("artifacts")
     })
   )
   .prefix("/artifacts")
-{}
+  {}

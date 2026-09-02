@@ -40,5 +40,3 @@ report.*.json
 .vscode/
 .DS_Store
 
-# Generated Tailwind CSS
-packages/web/src/styles.generated.css

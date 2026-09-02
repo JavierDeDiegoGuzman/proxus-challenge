@@ -32,6 +32,14 @@ export const artifactQuery = Atom.family((id: string) =>
     .pipe(Atom.keepAlive, Atom.withReactivity({ artifacts: [id] }))
 );
 
+export const deleteArtifactAction = apiRuntime.fn(
+  (id: string) =>
+    ApiClient.use((client) =>
+      client.artifacts.delete({ params: { id } })
+    ).pipe(Effect.withSpan("artifacts.delete", { kind: "client" })),
+  { reactivityKeys: ["artifacts"] }
+);
+
 export const submitArtifactAttemptAction = apiRuntime.fn(
   (input: SubmitAttemptInput) =>
     ApiClient.use((client) => input.artifactKind === "quiz"
