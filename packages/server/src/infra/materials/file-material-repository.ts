@@ -128,28 +128,56 @@ export const FileMaterialRepository = {
         )
       );
 
+    const assertSafePath = (targetPath: string): Effect.Effect<void, MaterialRepositoryError> => Effect.sync(() => {
+      const resolved = path.resolve(targetPath);
+      const resolvedBase = path.resolve(directory);
+      if (!resolved.startsWith(resolvedBase + path.sep) && resolved !== resolvedBase) {
+        throw new Error(`Path traversal detected: ${targetPath} escapes base directory`);
+      }
+    }).pipe(
+      Effect.mapError((reason) => new MaterialRepositoryError({ reason }))
+    );
+
+    const sanitizeFileName = (fileName: string): Effect.Effect<string, MaterialRepositoryError> => Effect.gen(function* () {
+      const baseName = path.basename(fileName);
+      if (baseName !== fileName || baseName.includes("..") || baseName.startsWith(".")) {
+        return yield* new MaterialRepositoryError({
+          reason: `Invalid file name: ${fileName}`
+        });
+      }
+      if (!baseName.toLowerCase().endsWith(".pdf")) {
+        return yield* new MaterialRepositoryError({
+          reason: `Only PDF files are allowed, got: ${fileName}`
+        });
+      }
+      return baseName;
+    });
+
     const upload = (
       fileName: string,
       content: Uint8Array,
       dir: string
     ): Effect.Effect<PdfMaterial, MaterialRepositoryError> => Effect.gen(function* () {
+      const safeName = yield* sanitizeFileName(fileName);
       const targetDir = dir === "" ? directory : path.join(directory, dir);
+      yield* assertSafePath(targetDir);
       yield* fs.makeDirectory(targetDir, { recursive: true }).pipe(
         Effect.mapError(mapError)
       );
 
-      const fullPath = path.join(targetDir, fileName);
+      const fullPath = path.join(targetDir, safeName);
+      yield* assertSafePath(fullPath);
       yield* fs.writeFile(fullPath, content).pipe(
         Effect.mapError(mapError)
       );
 
-      const baseName = path.basename(fileName, ".pdf");
+      const baseName = path.basename(safeName, ".pdf");
       const pageCount = yield* pdf.pageCount(fullPath).pipe(Effect.mapError(mapError));
 
       return {
         id: dir === "" ? baseName : `${dir}/${baseName}`,
         title: baseName,
-        fileName,
+        fileName: safeName,
         pageCount,
         uploadedAt: new Date().toISOString(),
         directory: dir
@@ -216,6 +244,7 @@ export const FileMaterialRepository = {
 
     const createDirectory = (dirPath: string): Effect.Effect<void, DirectoryAlreadyExists | MaterialRepositoryError> => Effect.gen(function* () {
       const fullPath = path.join(directory, dirPath);
+      yield* assertSafePath(fullPath);
       const exists = yield* fs.exists(fullPath).pipe(Effect.mapError(mapError));
       if (exists) {
         return yield* new DirectoryAlreadyExists({ directory: dirPath });
@@ -232,11 +261,13 @@ export const FileMaterialRepository = {
       const file = yield* getFile(id);
       const oldPath = file.path;
       const newDirPath = targetDir === "" ? directory : path.join(directory, targetDir);
+      yield* assertSafePath(newDirPath);
       yield* fs.makeDirectory(newDirPath, { recursive: true }).pipe(
         Effect.mapError(mapError)
       );
 
       const newPath = path.join(newDirPath, file.material.fileName);
+      yield* assertSafePath(newPath);
       yield* fs.rename(oldPath, newPath).pipe(
         Effect.mapError(mapError)
       );

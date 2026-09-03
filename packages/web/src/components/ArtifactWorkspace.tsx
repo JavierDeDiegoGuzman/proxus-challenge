@@ -86,36 +86,17 @@ function NoteViewer({ artifact }: { readonly artifact: Extract<Artifact, { reado
 
 const ADAPTIVE_THRESHOLD = 10;
 
-function selectAdaptiveQuestions(
+function selectRandomQuestions(
   questions: readonly TestQuestion[],
-  stats: Record<string, QuestionStats> | undefined,
   count: number
 ): TestQuestion[] {
   const pool = [...questions];
   const selected: TestQuestion[] = [];
-  const unseenBonus = 2;
 
   while (selected.length < count && pool.length > 0) {
-    const weights = pool.map((q) => {
-      const s = stats?.[q.id];
-      if (!s || (s.correctCount === 0 && s.incorrectCount === 0)) {
-        return unseenBonus;
-      }
-      const total = s.correctCount + s.incorrectCount;
-      return 1 + (s.incorrectCount / total) * 3;
-    });
-    const totalWeight = weights.reduce((a, b) => a + b, 0);
-    let roll = Math.random() * totalWeight;
-    let picked = 0;
-    for (let i = 0; i < pool.length; i++) {
-      roll -= weights[i]!;
-      if (roll <= 0) {
-        picked = i;
-        break;
-      }
-    }
-    selected.push(pool[picked]!);
-    pool.splice(picked, 1);
+    const index = Math.floor(Math.random() * pool.length);
+    selected.push(pool[index]!);
+    pool.splice(index, 1);
   }
 
   return selected;
@@ -126,7 +107,7 @@ function ExerciseSolver({ artifact }: { readonly artifact: Extract<Artifact, { r
 
   const pickQuestions = useCallback((): TestQuestion[] | QuizQuestion[] => {
     if (isAdaptive && artifact.kind === "test") {
-      return selectAdaptiveQuestions(artifact.questions, artifact.questionStats, ADAPTIVE_THRESHOLD);
+      return selectRandomQuestions(artifact.questions, ADAPTIVE_THRESHOLD);
     }
     return [...artifact.questions];
   }, [artifact, isAdaptive]);
@@ -185,7 +166,7 @@ function ExerciseSolver({ artifact }: { readonly artifact: Extract<Artifact, { r
         <h2 className="font-bold text-3xl text-slate-100">{artifact.title}</h2>
         <p className="mt-2 text-slate-400">
           {isAdaptive
-            ? `Adaptive test: showing ${ADAPTIVE_THRESHOLD} of ${artifact.questions.length} questions, prioritizing your weaker areas.`
+            ? `Test: showing ${ADAPTIVE_THRESHOLD} of ${artifact.questions.length} questions, selected at random.`
             : "Answer every question, submit, and review your corrections."}
         </p>
       </header>
