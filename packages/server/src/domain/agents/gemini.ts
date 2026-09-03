@@ -6,7 +6,7 @@ import {
   Response
 } from "effect/unstable/ai";
 
-const defaultModel = "gemini-2.5-flash";
+const defaultModel = "gemini-3.1-flash-lite";
 
 const FunctionCall = Schema.Struct({
   name: Schema.optional(Schema.String),
@@ -118,8 +118,8 @@ const promptContents = (prompt: LanguageModel.ProviderOptions["prompt"]): readon
       parts: messageParts(message)
     }));
 
-const geminiUrl = (model: string, apiKey: string) =>
-  `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+const geminiUrl = (model: string) =>
+  `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
 const toolParameters = (toolName: string) => {
   switch (toolName) {
@@ -266,9 +266,12 @@ export const GeminiLanguageModelLive = Layer.effect(
       generateText: (options) =>
         Effect.tryPromise({
           try: async (signal) => {
-            const response = await fetch(geminiUrl(config.model, config.apiKey), {
+            const response = await fetch(geminiUrl(config.model), {
               method: "POST",
-              headers: { "content-type": "application/json" },
+              headers: {
+                "content-type": "application/json",
+                "x-goog-api-key": config.apiKey
+              },
               body: JSON.stringify(requestBody(options)),
               signal
             });

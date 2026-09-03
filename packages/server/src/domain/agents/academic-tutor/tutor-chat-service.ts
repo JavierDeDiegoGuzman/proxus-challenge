@@ -3,6 +3,7 @@ import { LanguageModel } from "effect/unstable/ai";
 import type { TutorChatRequest, TutorChatResponse, TutorChatStreamEvent } from "@proxus/shared";
 import { ArtifactRepository } from "../../artifacts/artifact.ts";
 import { MaterialRepository } from "../../materials/material.ts";
+import { EssayGraderService } from "../../artifacts/essay-grader.ts";
 import { AgentSession } from "../harness/index.ts";
 import { makeAcademicTutorHarness } from "../academic-tutor.ts";
 
@@ -24,13 +25,14 @@ export const TutorChatServiceLive = Layer.effect(
   Effect.gen(function* () {
     const materialRepository = yield* MaterialRepository;
     const artifactRepository = yield* ArtifactRepository;
-    const harness = makeAcademicTutorHarness(materialRepository, artifactRepository);
+    const essayGrader = yield* EssayGraderService;
+    const harness = makeAcademicTutorHarness(materialRepository, artifactRepository, essayGrader);
     const session = AgentSession.make(harness);
 
     const sessionInput = (input: TutorChatRequest) => ({
       input: input.input,
       messages: input.messages,
-      maxSteps: input.maxSteps ?? 8
+      maxSteps: input.maxSteps ?? 12
     });
 
     return {

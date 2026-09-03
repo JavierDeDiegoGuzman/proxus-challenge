@@ -1,4 +1,4 @@
-import { Context, Data, Effect } from "effect";
+import { Context, Data, Effect, Stream } from "effect";
 
 export interface PdfMaterial {
   readonly id: string;
@@ -6,6 +6,7 @@ export interface PdfMaterial {
   readonly fileName: string;
   readonly pageCount: number;
   readonly uploadedAt: string;
+  readonly directory: string;
 }
 
 export interface PageImage {
@@ -18,6 +19,11 @@ export interface MaterialPageImages {
   readonly type: "material-page-images";
   readonly material: PdfMaterial;
   readonly pages: readonly PageImage[];
+}
+
+export interface MaterialDirectory {
+  readonly path: string;
+  readonly name: string;
 }
 
 export class MaterialNotFound extends Data.TaggedError("MaterialNotFound")<{
@@ -33,6 +39,10 @@ export class MaterialRepositoryError extends Data.TaggedError("MaterialRepositor
   readonly reason: unknown;
 }> {}
 
+export class DirectoryAlreadyExists extends Data.TaggedError("DirectoryAlreadyExists")<{
+  readonly directory: string;
+}> {}
+
 export interface MaterialRepository {
   readonly list: () => Effect.Effect<readonly PdfMaterial[], MaterialRepositoryError>;
   readonly get: (id: string) => Effect.Effect<PdfMaterial, MaterialNotFound | MaterialRepositoryError>;
@@ -40,6 +50,26 @@ export interface MaterialRepository {
     id: string,
     pages: readonly number[]
   ) => Effect.Effect<MaterialPageImages, MaterialNotFound | MaterialRepositoryError>;
+  readonly streamPages: (
+    id: string
+  ) => Stream.Stream<PageImage, MaterialNotFound | MaterialRepositoryError>;
+  readonly upload: (
+    fileName: string,
+    content: Uint8Array,
+    directory: string
+  ) => Effect.Effect<PdfMaterial, MaterialRepositoryError>;
+  readonly rename: (
+    id: string,
+    title: string
+  ) => Effect.Effect<PdfMaterial, MaterialNotFound | MaterialRepositoryError>;
+  readonly delete: (id: string) => Effect.Effect<void, MaterialNotFound | MaterialRepositoryError>;
+  readonly listDirectories: () => Effect.Effect<readonly MaterialDirectory[], MaterialRepositoryError>;
+  readonly createDirectory: (path: string) => Effect.Effect<void, DirectoryAlreadyExists | MaterialRepositoryError>;
+  readonly move: (
+    id: string,
+    directory: string
+  ) => Effect.Effect<PdfMaterial, MaterialNotFound | MaterialRepositoryError>;
+  readonly getPath: (id: string) => Effect.Effect<string, MaterialNotFound | MaterialRepositoryError>;
 }
 
 export const MaterialRepository = Context.Service<MaterialRepository>(

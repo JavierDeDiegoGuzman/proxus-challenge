@@ -55,6 +55,20 @@ export const NoteArtifact = Schema.Struct({
 });
 export type NoteArtifact = typeof NoteArtifact.Type;
 
+export const EssayQuestion = Schema.Struct({
+  id: Schema.String,
+  prompt: Schema.String
+});
+export type EssayQuestion = typeof EssayQuestion.Type;
+
+export const EssayArtifact = Schema.Struct({
+  kind: Schema.Literal("essay"),
+  id: Schema.String,
+  title: Schema.String,
+  questions: Schema.Array(EssayQuestion)
+});
+export type EssayArtifact = typeof EssayArtifact.Type;
+
 export const QuizArtifact = Schema.Struct({
   kind: Schema.Literal("quiz"),
   id: Schema.String,
@@ -63,18 +77,26 @@ export const QuizArtifact = Schema.Struct({
 });
 export type QuizArtifact = typeof QuizArtifact.Type;
 
+export const QuestionStats = Schema.Struct({
+  correctCount: Schema.Number,
+  incorrectCount: Schema.Number
+});
+export type QuestionStats = typeof QuestionStats.Type;
+
 export const TestArtifact = Schema.Struct({
   kind: Schema.Literal("test"),
   id: Schema.String,
   title: Schema.String,
-  questions: Schema.Array(TestQuestion)
+  questions: Schema.Array(TestQuestion),
+  questionStats: Schema.optional(Schema.Record(Schema.String, QuestionStats))
 });
 export type TestArtifact = typeof TestArtifact.Type;
 
 export const Artifact = Schema.Union([
   NoteArtifact,
   QuizArtifact,
-  TestArtifact
+  TestArtifact,
+  EssayArtifact
 ]);
 export type Artifact = typeof Artifact.Type;
 export type ArtifactKind = Artifact["kind"];
@@ -96,14 +118,23 @@ export type CreateQuizArtifactInput = typeof CreateQuizArtifactInput.Type;
 export const CreateTestArtifactInput = Schema.Struct({
   kind: Schema.Literal("test"),
   title: Schema.String,
-  questions: Schema.Array(TestQuestion)
+  questions: Schema.Array(TestQuestion),
+  questionStats: Schema.optional(Schema.Record(Schema.String, QuestionStats))
 });
 export type CreateTestArtifactInput = typeof CreateTestArtifactInput.Type;
+
+export const CreateEssayArtifactInput = Schema.Struct({
+  kind: Schema.Literal("essay"),
+  title: Schema.String,
+  questions: Schema.Array(EssayQuestion)
+});
+export type CreateEssayArtifactInput = typeof CreateEssayArtifactInput.Type;
 
 export const CreateArtifactInput = Schema.Union([
   CreateNoteArtifactInput,
   CreateQuizArtifactInput,
-  CreateTestArtifactInput
+  CreateTestArtifactInput,
+  CreateEssayArtifactInput
 ]);
 export type CreateArtifactInput = typeof CreateArtifactInput.Type;
 
@@ -227,11 +258,56 @@ export const GradedTestAttempt = Schema.Struct({
 });
 export type GradedTestAttempt = typeof GradedTestAttempt.Type;
 
+export const EssayAnswer = Schema.Struct({
+  questionId: Schema.String,
+  answer: Schema.String
+});
+export type EssayAnswer = typeof EssayAnswer.Type;
+
+export const EssayCorrection = Schema.Struct({
+  questionId: Schema.String,
+  score: Schema.Number,
+  feedback: Schema.String,
+  improvement: Schema.String
+});
+export type EssayCorrection = typeof EssayCorrection.Type;
+
+export const SubmitEssayAttemptInput = Schema.Struct({
+  artifactKind: Schema.Literal("essay"),
+  artifactId: Schema.String,
+  answers: Schema.Array(EssayAnswer)
+});
+export type SubmitEssayAttemptInput = typeof SubmitEssayAttemptInput.Type;
+
+export const UngradedEssayAttempt = Schema.Struct({
+  artifactKind: Schema.Literal("essay"),
+  status: Schema.Literal("ungraded"),
+  id: Schema.String,
+  artifactId: Schema.String,
+  answers: Schema.Array(EssayAnswer)
+});
+export type UngradedEssayAttempt = typeof UngradedEssayAttempt.Type;
+
+export const GradedEssayAttempt = Schema.Struct({
+  artifactKind: Schema.Literal("essay"),
+  status: Schema.Literal("graded"),
+  id: Schema.String,
+  artifactId: Schema.String,
+  answers: Schema.Array(EssayAnswer),
+  score: Schema.Number,
+  maxScore: Schema.Number,
+  summary: Schema.String,
+  corrections: Schema.Array(EssayCorrection)
+});
+export type GradedEssayAttempt = typeof GradedEssayAttempt.Type;
+
 export const ArtifactAttempt = Schema.Union([
   UngradedQuizAttempt,
   GradedQuizAttempt,
   UngradedTestAttempt,
-  GradedTestAttempt
+  GradedTestAttempt,
+  UngradedEssayAttempt,
+  GradedEssayAttempt
 ]);
 export type ArtifactAttempt = typeof ArtifactAttempt.Type;
 
@@ -255,11 +331,18 @@ export const SubmitAttemptInput = Schema.Union([
 ]);
 export type SubmitAttemptInput = typeof SubmitAttemptInput.Type;
 
+export const AddQuestionsInput = Schema.Struct({
+  artifactId: Schema.String,
+  questions: Schema.Array(TestQuestion)
+});
+export type AddQuestionsInput = typeof AddQuestionsInput.Type;
+
 export const ListArtifactsInput = Schema.Struct({
   kind: Schema.optional(Schema.Union([
     Schema.Literal("note"),
     Schema.Literal("quiz"),
-    Schema.Literal("test")
+    Schema.Literal("test"),
+    Schema.Literal("essay")
   ]))
 });
 export type ListArtifactsInput = typeof ListArtifactsInput.Type;
@@ -274,7 +357,7 @@ export class AttemptNotFound extends Data.TaggedError("AttemptNotFound")<{
 
 export class ArtifactTypeMismatch extends Data.TaggedError("ArtifactTypeMismatch")<{
   readonly artifactId: string;
-  readonly expected: "quiz" | "test";
+  readonly expected: string;
   readonly actual: ArtifactKind;
 }> {}
 
@@ -309,12 +392,15 @@ export interface ArtifactRepository {
   readonly createArtifact: (input: CreateArtifactInput) => Effect.Effect<Artifact, ArtifactRepositoryError>;
   readonly saveArtifact: (artifact: Artifact) => Effect.Effect<void, ArtifactRepositoryError>;
   readonly getArtifact: (id: string) => Effect.Effect<Artifact, ArtifactRepositoryError>;
+  readonly deleteArtifact: (id: string) => Effect.Effect<void, ArtifactRepositoryError>;
   readonly listArtifacts: (input?: ListArtifactsInput) => Effect.Effect<readonly Artifact[], ArtifactRepositoryError>;
   readonly submitAttempt: (input: SubmitAttemptInput) => Effect.Effect<ArtifactAttempt, ArtifactRepositoryError>;
+  readonly submitEssayAttempt: (input: SubmitEssayAttemptInput) => Effect.Effect<UngradedEssayAttempt, ArtifactRepositoryError>;
   readonly saveAttempt: (attempt: ArtifactAttempt) => Effect.Effect<void, ArtifactRepositoryError>;
   readonly getAttempt: (id: string) => Effect.Effect<ArtifactAttempt, ArtifactRepositoryError>;
   readonly listAttempts: (artifactId?: string) => Effect.Effect<readonly ArtifactAttempt[], ArtifactRepositoryError>;
   readonly gradeAttempt: (attemptId: string) => Effect.Effect<ArtifactAttempt, ArtifactRepositoryError>;
+  readonly updateArtifact: (artifact: Artifact) => Effect.Effect<void, ArtifactRepositoryError>;
 }
 
 export const ArtifactRepository = Context.Service<ArtifactRepository>(
@@ -329,6 +415,8 @@ export const makeArtifact = (input: CreateArtifactInput): Artifact => {
     case "quiz":
       return { ...input, id };
     case "test":
+      return { ...input, id, questionStats: input.questionStats ?? {} };
+    case "essay":
       return { ...input, id };
   }
 };
@@ -341,6 +429,11 @@ export const makeUngradedAttempt = (input: SubmitAttemptInput): ArtifactAttempt 
     case "test":
       return { ...input, id, status: "ungraded" };
   }
+};
+
+export const makeUngradedEssayAttempt = (input: SubmitEssayAttemptInput): UngradedEssayAttempt => {
+  const id = crypto.randomUUID();
+  return { ...input, id, status: "ungraded" };
 };
 
 export const gradeAttempt = (
@@ -362,6 +455,12 @@ export const gradeAttempt = (
         return Effect.fail(new ArtifactTypeMismatch({ artifactId: artifact.id, expected: "test", actual: artifact.kind }));
       }
       return gradeTestAttempt(artifact, attempt);
+    case "essay":
+      return Effect.fail(new ArtifactTypeMismatch({
+        artifactId: artifact.id,
+        expected: "quiz or test",
+        actual: artifact.kind
+      }));
   }
 };
 
@@ -481,6 +580,37 @@ export const scoreAutoCorrections = (corrections: readonly AutoQuestionCorrectio
   score: EffectNumber.sumAll(corrections.map((correction) => correction.correct ? 1 : 0)),
   maxScore: corrections.length
 });
+
+export const updateTestStats = (
+  artifact: TestArtifact,
+  graded: GradedTestAttempt
+): TestArtifact => {
+  const current = artifact.questionStats ?? {};
+  const updated = { ...current };
+
+  for (const correction of graded.corrections) {
+    const stats = updated[correction.questionId] ?? { correctCount: 0, incorrectCount: 0 };
+    switch (correction.questionType) {
+      case "multiple-choice":
+      case "true-false":
+        if (correction.correct) {
+          updated[correction.questionId] = { ...stats, correctCount: stats.correctCount + 1 };
+        } else {
+          updated[correction.questionId] = { ...stats, incorrectCount: stats.incorrectCount + 1 };
+        }
+        break;
+      case "short-answer":
+        if (correction.score >= correction.maxScore) {
+          updated[correction.questionId] = { ...stats, correctCount: stats.correctCount + 1 };
+        } else {
+          updated[correction.questionId] = { ...stats, incorrectCount: stats.incorrectCount + 1 };
+        }
+        break;
+    }
+  }
+
+  return { ...artifact, questionStats: updated };
+};
 
 export const scoreQuestionCorrections = (corrections: readonly QuestionCorrection[]) => {
   const score = EffectNumber.sumAll(corrections.map((correction) => {

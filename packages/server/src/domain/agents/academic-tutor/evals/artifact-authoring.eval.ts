@@ -1,4 +1,4 @@
-import { Console, Context, Data, Effect, Layer, Ref, Schema } from "effect";
+import { Console, Context, Data, Effect, Layer, Ref, Schema, Stream } from "effect";
 import { GeminiModel } from "../../gemini.ts";
 import { AgentSession } from "../../harness/index.ts";
 import { type AgentMessage } from "../../harness/message.ts";
@@ -162,6 +162,16 @@ const InMemoryArtifactRepository = Layer.effect(
         })
       );
 
+    const deleteArtifact = (id: string): Effect.Effect<void, ArtifactRepositoryError> =>
+      getArtifact(id).pipe(
+        Effect.andThen(() =>
+          Ref.update(ref, (state) => ({
+            ...state,
+            artifacts: state.artifacts.filter((candidate) => candidate.id !== id)
+          }))
+        )
+      );
+
     const listArtifacts = (input?: ListArtifactsInput): Effect.Effect<readonly Artifact[], ArtifactRepositoryError> =>
       Ref.get(ref).pipe(
         Effect.map((state) => input?.kind === undefined
@@ -236,12 +246,15 @@ const InMemoryArtifactRepository = Layer.effect(
       createArtifact,
       saveArtifact,
       getArtifact,
+      deleteArtifact,
       listArtifacts,
       submitAttempt,
+      submitEssayAttempt: () => Effect.die(new Error("submitEssayAttempt not implemented in eval")),
       saveAttempt,
       getAttempt,
       listAttempts,
-      gradeAttempt: gradeSavedAttempt
+      gradeAttempt: gradeSavedAttempt,
+      updateArtifact: saveArtifact
     });
   })
 ).pipe(Layer.provideMerge(ArtifactRepositoryTestRef.layer));
@@ -274,7 +287,26 @@ const makeMaterialRepository = (materials: readonly MaterialFixture[]) => Materi
       material: toPdfMaterial(material),
       pages: renderedPages
     });
-  }
+  },
+  streamPages: (id) => {
+    const material = materials.find((candidate) => candidate.id === id);
+    if (material === undefined) {
+      return Stream.fail(new MaterialNotFound({ materialId: id }));
+    }
+
+    return Stream.fromIterable(material.pages.map((fixturePage) => ({
+      page: fixturePage.page,
+      mediaType: "image/png" as const,
+      data: `data:image/png;base64,${btoa(fixturePage.text)}`
+    })));
+  },
+  upload: () => Effect.die(new Error("upload not implemented in eval")),
+  rename: () => Effect.die(new Error("rename not implemented in eval")),
+  delete: () => Effect.die(new Error("delete not implemented in eval")),
+  listDirectories: () => Effect.succeed([]),
+  createDirectory: () => Effect.die(new Error("createDirectory not implemented in eval")),
+  move: () => Effect.die(new Error("move not implemented in eval")),
+  getPath: () => Effect.die(new Error("getPath not implemented in eval"))
 });
 
 const toPdfMaterial = (material: MaterialFixture): PdfMaterial => ({
@@ -282,7 +314,8 @@ const toPdfMaterial = (material: MaterialFixture): PdfMaterial => ({
   title: material.title,
   fileName: material.fileName,
   pageCount: material.pages.length,
-  uploadedAt: material.uploadedAt
+  uploadedAt: material.uploadedAt,
+  directory: ""
 });
 
 const makeEvalLayer = (testCase: ArtifactAuthoringEvalCase) => Layer.mergeAll(
