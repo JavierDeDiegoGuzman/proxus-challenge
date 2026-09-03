@@ -9,14 +9,20 @@ import {
   ArtifactTypeMismatch,
   AttemptNotFound,
   CreateArtifactInput,
+  GradedEssayAttempt,
   QuestionNotFound,
   AnswerTypeMismatch,
   SubmitAttemptInput,
+  SubmitEssayAttemptInput,
+  AddQuestionsInput,
   type ArtifactRepository
 } from "../../artifacts/artifact.ts";
+import { EssayGraderService } from "../../artifacts/essay-grader.ts";
 
 const UnknownFromJson = Schema.fromJsonString(Schema.Unknown);
 const SubmitAttemptInputFromJson = Schema.fromJsonString(SubmitAttemptInput);
+const SubmitEssayAttemptInputFromJson = Schema.fromJsonString(SubmitEssayAttemptInput);
+const AddQuestionsInputFromJson = Schema.fromJsonString(AddQuestionsInput);
 
 const renderArtifact = (artifact: Artifact) => JSON.stringify(artifact, null, 2);
 const renderAttempt = (attempt: ArtifactAttempt) => JSON.stringify(attempt, null, 2);
@@ -108,7 +114,17 @@ const decodeSubmitAttemptInput = (json: string) =>
     Effect.mapError((reason) => new ArtifactRepositorySerializationError({ reason }))
   );
 
-export const makeArtifactCommands = (repository: ArtifactRepository) => {
+const decodeSubmitEssayAttemptInput = (json: string) =>
+  Schema.decodeUnknownEffect(SubmitEssayAttemptInputFromJson)(json).pipe(
+    Effect.mapError((reason) => new ArtifactRepositorySerializationError({ reason }))
+  );
+
+const decodeAddQuestionsInput = (json: string) =>
+  Schema.decodeUnknownEffect(AddQuestionsInputFromJson)(json).pipe(
+    Effect.mapError((reason) => new ArtifactRepositorySerializationError({ reason }))
+  );
+
+export const makeArtifactCommands = (repository: ArtifactRepository, essayGrader?: EssayGraderService) => {
   const list = AgentCli.Command.withExamples([
     { command: "artifacts list", description: "List all saved artifacts" },
     { command: "artifacts list quiz", description: "List quiz artifacts only" }
@@ -213,9 +229,9 @@ export const makeArtifactCommands = (repository: ArtifactRepository) => {
   );
 
   const grade = AgentCli.Command.withExamples([
-    { command: "artifacts grade attempt123", description: "Grade a quiz/test attempt and persist the graded attempt" }
+    { command: "artifacts grade attempt123", description: "Grade a quiz/test/essay attempt and persist the graded attempt" }
   ])(
-    AgentCli.Command.withDescription("Grade an ungraded quiz/test attempt")(
+    AgentCli.Command.withDescription("Grade an ungraded quiz/test/essay attempt")(
       AgentCli.Command.exec("grade", {
         attemptId: AgentCli.Argument.string("attemptId")
       }, ({ attemptId }) =>
@@ -227,7 +243,86 @@ export const makeArtifactCommands = (repository: ArtifactRepository) => {
     )
   );
 
-  return AgentCli.Command.group("artifacts", [list, show, create, submit, attempts, grade] as const).pipe(
-    AgentCli.Command.withDescription("Study artifacts: notes, quizzes, tests, and attempts")
+  const submitEssay = AgentCli.Command.withExamples([
+    {
+      command: `artifacts submit-essay '{"artifactKind":"essay","artifactId":"abc123","answers":[{"questionId":"e1","answer":"The derivative of a function..."}]}'`,
+      description: "Submit essay answers for grading by AI"
+    }
+  ])(
+    AgentCli.Command.withDescription("Submit an essay attempt and grade it by AI")(
+      AgentCli.Command.exec("submit-essay", {
+        json: AgentCli.Argument.string("json").pipe(
+          AgentCli.Argument.withDescription("SubmitEssayAttemptInput JSON")
+        )
+      }, ({ json }) => {
+        if (essayGrader === undefined) {
+          return Effect.succeed("Essay grading is not available in this context.");
+        }
+        return decodeSubmitEssayAttemptInput(json).pipe(
+          Effect.flatMap((input: SubmitEssayAttemptInput) =>
+            Effect.gen(function* () {
+              const ungraded = yield* repository.submitEssayAttempt(input);
+              const artifact = yield* repository.getArtifact(input.artifactId);
+              if (artifact.kind !== "essay") {
+                return yield* new ArtifactTypeMismatch({ artifactId: input.artifactId, expected: "essay", actual: artifact.kind });
+              }
+              const corrections = yield* essayGrader.gradeEssay(artifact, ungraded.answers);
+              const score = corrections.reduce((sum, c) => sum + c.score, 0);
+              const maxScore = corrections.length;
+              const graded: GradedEssayAttempt = {
+                ...ungraded,
+                status: "graded",
+                score: Math.round(score * 100) / 100,
+                maxScore,
+                summary: `${Math.round(score * 100) / 100}/${maxScore} points`,
+                corrections
+              };
+              yield* repository.saveAttempt(graded);
+              return graded;
+            })
+          ),
+          Effect.map(renderAttempt),
+          Effect.catch((error) => Effect.succeed(renderArtifactError(error)))
+        );
+      })
+    )
+  );
+
+  const addQuestions = AgentCli.Command.withExamples([
+    {
+      command: `artifacts add-questions '{"artifactId":"abc123","questions":[{"type":"multiple-choice","id":"q11","prompt":"...","options":[{"id":"a","text":"..."}],"correctOptionId":"a","explanation":"..."}]}'`,
+      description: "Add questions to an existing test"
+    }
+  ])(
+    AgentCli.Command.withDescription("Add questions to an existing test artifact")(
+      AgentCli.Command.exec("add-questions", {
+        json: AgentCli.Argument.string("json").pipe(
+          AgentCli.Argument.withDescription("AddQuestionsInput JSON")
+        )
+      }, ({ json }) =>
+        decodeAddQuestionsInput(json).pipe(
+          Effect.flatMap((input: AddQuestionsInput) =>
+            Effect.gen(function* () {
+              const artifact = yield* repository.getArtifact(input.artifactId);
+              if (artifact.kind !== "test") {
+                return yield* new ArtifactTypeMismatch({ artifactId: input.artifactId, expected: "test", actual: artifact.kind });
+              }
+              const updated = {
+                ...artifact,
+                questions: [...artifact.questions, ...input.questions]
+              };
+              yield* repository.updateArtifact(updated);
+              return updated;
+            })
+          ),
+          Effect.map(renderArtifact),
+          Effect.catch((error) => Effect.succeed(renderArtifactError(error)))
+        )
+      )
+    )
+  );
+
+  return AgentCli.Command.group("artifacts", [list, show, create, submit, submitEssay, addQuestions, attempts, grade] as const).pipe(
+    AgentCli.Command.withDescription("Study artifacts: notes, quizzes, tests, essays, and attempts")
   );
 };

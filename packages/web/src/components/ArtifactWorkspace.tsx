@@ -1,14 +1,18 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type {
   Artifact,
-  ArtifactAttempt,
+  GradedQuizAttempt,
+  GradedTestAttempt,
+  EssayArtifact,
   MultipleChoiceQuestion,
   QuestionCorrection,
+  QuestionStats,
   QuizQuestion,
   SubmitAttemptInput,
   TestQuestion
 } from "@proxus/shared";
-import { useMemo, useState } from "react";
+import { EssayWorkspace } from "./EssayWorkspace.tsx";
+import { useCallback, useMemo, useState } from "react";
 import { Streamdown } from "streamdown";
 import * as AsyncResult from "effect/unstable/reactivity/AsyncResult";
 import { artifactQuery, submitArtifactAttemptAction } from "../domain/artifacts/atoms.ts";
@@ -63,6 +67,8 @@ function ArtifactContent({ artifact }: { readonly artifact: Artifact }) {
     case "quiz":
     case "test":
       return <ExerciseSolver artifact={artifact} />;
+    case "essay":
+      return <EssayWorkspace artifact={artifact as EssayArtifact} />;
   }
 }
 
@@ -78,16 +84,63 @@ function NoteViewer({ artifact }: { readonly artifact: Extract<Artifact, { reado
   );
 }
 
+const ADAPTIVE_THRESHOLD = 10;
+
+function selectAdaptiveQuestions(
+  questions: readonly TestQuestion[],
+  stats: Record<string, QuestionStats> | undefined,
+  count: number
+): TestQuestion[] {
+  const pool = [...questions];
+  const selected: TestQuestion[] = [];
+  const unseenBonus = 2;
+
+  while (selected.length < count && pool.length > 0) {
+    const weights = pool.map((q) => {
+      const s = stats?.[q.id];
+      if (!s || (s.correctCount === 0 && s.incorrectCount === 0)) {
+        return unseenBonus;
+      }
+      const total = s.correctCount + s.incorrectCount;
+      return 1 + (s.incorrectCount / total) * 3;
+    });
+    const totalWeight = weights.reduce((a, b) => a + b, 0);
+    let roll = Math.random() * totalWeight;
+    let picked = 0;
+    for (let i = 0; i < pool.length; i++) {
+      roll -= weights[i]!;
+      if (roll <= 0) {
+        picked = i;
+        break;
+      }
+    }
+    selected.push(pool[picked]!);
+    pool.splice(picked, 1);
+  }
+
+  return selected;
+}
+
 function ExerciseSolver({ artifact }: { readonly artifact: Extract<Artifact, { readonly kind: "quiz" | "test" }> }) {
+  const isAdaptive = artifact.kind === "test" && artifact.questions.length > ADAPTIVE_THRESHOLD;
+
+  const pickQuestions = useCallback((): TestQuestion[] | QuizQuestion[] => {
+    if (isAdaptive && artifact.kind === "test") {
+      return selectAdaptiveQuestions(artifact.questions, artifact.questionStats, ADAPTIVE_THRESHOLD);
+    }
+    return [...artifact.questions];
+  }, [artifact, isAdaptive]);
+
+  const [activeQuestions, setActiveQuestions] = useState(() => pickQuestions());
   const [answers, setAnswers] = useState<Answers>({});
-  const [attempt, setAttempt] = useState<ArtifactAttempt | null>(null);
+  const [attempt, setAttempt] = useState<GradedQuizAttempt | GradedTestAttempt | null>(null);
   const [error, setError] = useState<string | undefined>();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitAttempt = useAtomSet(submitArtifactAttemptAction, { mode: "promise" });
 
   const unansweredQuestions = useMemo(
-    () => artifact.questions.filter((question) => (answers[question.id] ?? "").trim().length === 0),
-    [answers, artifact.questions]
+    () => activeQuestions.filter((question) => (answers[question.id] ?? "").trim().length === 0),
+    [answers, activeQuestions]
   );
 
   const setAnswer = (questionId: string, value: string) => {
@@ -103,7 +156,7 @@ function ExerciseSolver({ artifact }: { readonly artifact: Extract<Artifact, { r
     setError(undefined);
 
     try {
-      const payload = buildSubmitInput(artifact, answers);
+      const payload = buildSubmitInput(artifact, answers, activeQuestions);
       const result = await submitAttempt(payload);
       setAttempt(result);
     } catch (cause) {
@@ -113,21 +166,38 @@ function ExerciseSolver({ artifact }: { readonly artifact: Extract<Artifact, { r
     }
   };
 
+  const retry = () => {
+    setActiveQuestions(pickQuestions());
+    setAnswers({});
+    setAttempt(null);
+    setError(undefined);
+  };
+
+  const statsForQuestion = (id: string): QuestionStats | undefined => {
+    if (artifact.kind !== "test") return undefined;
+    return artifact.questionStats?.[id];
+  };
+
   return (
     <article className="mx-auto max-w-4xl">
       <header className="mb-5 rounded-3xl border border-slate-800 bg-slate-900 p-6">
         <p className="mb-2 font-bold text-sky-400 text-xs uppercase tracking-widest">{artifact.kind}</p>
         <h2 className="font-bold text-3xl text-slate-100">{artifact.title}</h2>
-        <p className="mt-2 text-slate-400">Answer every question, submit, and review your corrections.</p>
+        <p className="mt-2 text-slate-400">
+          {isAdaptive
+            ? `Adaptive test: showing ${ADAPTIVE_THRESHOLD} of ${artifact.questions.length} questions, prioritizing your weaker areas.`
+            : "Answer every question, submit, and review your corrections."}
+        </p>
       </header>
 
       <div className="grid gap-4">
-        {artifact.questions.map((question, index) => (
+        {activeQuestions.map((question, index) => (
           <QuestionCard
             key={question.id}
             index={index}
             question={question}
             value={answers[question.id] ?? ""}
+            stats={statsForQuestion(question.id)}
             correction={attempt?.status === "graded" ? attempt.corrections.find((item) => item.questionId === question.id) : undefined}
             disabled={attempt !== null}
             onChange={(value) => setAnswer(question.id, value)}
@@ -164,11 +234,7 @@ function ExerciseSolver({ artifact }: { readonly artifact: Extract<Artifact, { r
                 <button
                   className="rounded-full border border-slate-700 px-5 py-2 text-slate-200 hover:border-sky-400"
                   type="button"
-                  onClick={() => {
-                    setAnswers({});
-                    setAttempt(null);
-                    setError(undefined);
-                  }}
+                  onClick={retry}
                 >
                   Try again
                 </button>
@@ -183,6 +249,7 @@ function QuestionCard({
   index,
   question,
   value,
+  stats,
   correction,
   disabled,
   onChange
@@ -190,10 +257,13 @@ function QuestionCard({
   readonly index: number;
   readonly question: QuizQuestion | TestQuestion;
   readonly value: string;
+  readonly stats: QuestionStats | undefined;
   readonly correction: QuestionCorrection | undefined;
   readonly disabled: boolean;
   readonly onChange: (value: string) => void;
 }) {
+  const total = stats ? stats.correctCount + stats.incorrectCount : 0;
+
   return (
     <section className="rounded-3xl border border-slate-800 bg-slate-900 p-5">
       <div className="mb-4 flex items-start justify-between gap-4">
@@ -201,14 +271,21 @@ function QuestionCard({
           <p className="mb-2 text-slate-400 text-sm">Question {index + 1} · {question.type}</p>
           <h3 className="font-semibold text-lg text-slate-100">{question.prompt}</h3>
         </div>
-        {correction !== undefined && <CorrectionBadge correction={correction} />}
+        <div className="flex items-center gap-2">
+          {stats !== undefined && total > 0 && (
+            <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-slate-400 text-xs">
+              {stats.correctCount}/{total}
+            </span>
+          )}
+          {correction !== undefined && <CorrectionBadge correction={correction} />}
+        </div>
       </div>
 
       {question.type === "multiple-choice" && (
         <MultipleChoiceInput question={question} value={value} disabled={disabled} onChange={onChange} />
       )}
       {question.type === "true-false" && (
-        <TrueFalseInput value={value} disabled={disabled} onChange={onChange} />
+        <TrueFalseInput questionId={question.id} value={value} disabled={disabled} onChange={onChange} />
       )}
       {question.type === "short-answer" && (
         <textarea
@@ -256,10 +333,12 @@ function MultipleChoiceInput({
 }
 
 function TrueFalseInput({
+  questionId,
   value,
   disabled,
   onChange
 }: {
+  readonly questionId: string;
   readonly value: string;
   readonly disabled: boolean;
   readonly onChange: (value: string) => void;
@@ -273,7 +352,7 @@ function TrueFalseInput({
         <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-slate-800 bg-slate-950/70 p-3 hover:border-sky-500" key={nextValue}>
           <input
             type="radio"
-            name={`true-false-${label}`}
+            name={questionId}
             value={nextValue}
             checked={value === nextValue}
             disabled={disabled}
@@ -286,7 +365,7 @@ function TrueFalseInput({
   );
 }
 
-function AttemptSummary({ attempt }: { readonly attempt: Extract<ArtifactAttempt, { readonly status: "graded" }> }) {
+function AttemptSummary({ attempt }: { readonly attempt: GradedQuizAttempt | GradedTestAttempt }) {
   return (
     <section className="mt-6 rounded-3xl border border-emerald-900 bg-emerald-950/30 p-5">
       <p className="font-bold text-emerald-200 text-xl">Score: {attempt.score} / {attempt.maxScore}</p>
@@ -338,9 +417,10 @@ const optionText = (question: MultipleChoiceQuestion, optionId: string) =>
 
 function buildSubmitInput(
   artifact: Extract<Artifact, { readonly kind: "quiz" | "test" }>,
-  answers: Answers
+  answers: Answers,
+  activeQuestions: readonly (QuizQuestion | TestQuestion)[]
 ): SubmitAttemptInput {
-  const builtAnswers = artifact.questions.map((question) => {
+  const builtAnswers = activeQuestions.map((question) => {
     const value = answers[question.id] ?? "";
     switch (question.type) {
       case "multiple-choice":

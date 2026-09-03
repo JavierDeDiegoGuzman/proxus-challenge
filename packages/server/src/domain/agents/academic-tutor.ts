@@ -3,6 +3,7 @@ import { Model as AiModel } from "effect/unstable/ai";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { SessionRepository, AgentHarness, AgentSession } from "./harness/index.ts";
 import { GeminiModel } from "./gemini.ts";
+import { EssayGraderService, EssayGraderServiceLive } from "../artifacts/essay-grader.ts";
 import { FileSessionRepository } from "../../infra/agents/file-session-repository.ts";
 import { MaterialRepository } from "../materials/material.ts";
 import { ArtifactRepository } from "../artifacts/artifact.ts";
@@ -15,7 +16,8 @@ import { AcademicTutorSkills } from "./academic-tutor/skills/index.ts";
 
 export const makeAcademicTutorHarness = (
   materialRepository: MaterialRepository,
-  artifactRepository: ArtifactRepository
+  artifactRepository: ArtifactRepository,
+  essayGrader?: EssayGraderService
 ) => AgentHarness.make({
   name: `You are an academic tutor agent.
 
@@ -26,7 +28,7 @@ IMPORTANT: Use your tools silently. Never narrate, describe, or mention tool cal
   skills: AcademicTutorSkills,
   commands: [
     makeMaterialCommands(materialRepository),
-    makeArtifactCommands(artifactRepository)
+    makeArtifactCommands(artifactRepository, essayGrader)
   ]
 });
 
@@ -36,13 +38,14 @@ export const academicTutorAgent = Effect.gen(function* () {
   const sessionRepository = yield* SessionRepository;
   const materialRepository = yield* MaterialRepository;
   const artifactRepository = yield* ArtifactRepository;
+  const essayGrader = yield* EssayGraderService;
   const task = process.argv.slice(2).join(" ").trim() || "List my uploaded materials.";
   const sessionId = process.env.AGENT_SESSION_ID ?? "academic-tutor-demo";
   const storedSession = yield* sessionRepository.getSession(sessionId).pipe(
     Effect.catchTag("SessionNotFound", () => sessionRepository.makeSession({ id: sessionId }))
   );
 
-  const harness = makeAcademicTutorHarness(materialRepository, artifactRepository);
+  const harness = makeAcademicTutorHarness(materialRepository, artifactRepository, essayGrader);
   const session = AgentSession.make(harness);
 
   console.log(`Provider: ${provider}`);
@@ -53,7 +56,7 @@ export const academicTutorAgent = Effect.gen(function* () {
   const messages = yield* session.stream({
     input: task,
     messages: storedSession.messages,
-    maxSteps: 8
+    maxSteps: 12
   }).pipe(
     Stream.provide(harness.layer),
     Stream.tap((message) => Effect.gen(function* () {
@@ -79,19 +82,24 @@ export const academicTutorAgent = Effect.gen(function* () {
 
   return output;
 }).pipe(
-  Effect.provide(Layer.mergeAll(
-    GeminiModel,
-    FileSessionRepository.layer(".data/agent-sessions").pipe(
-      Layer.provide(NodeServices.layer)
-    ),
-    FileMaterialRepository.layer(".data/materials/pdfs").pipe(
-      Layer.provide(PopplerPdfService.layer),
-      Layer.provide(NodeServices.layer)
-    ),
-    FileArtifactRepository.layer(".data/artifacts").pipe(
-      Layer.provide(NodeServices.layer)
+  Effect.provide(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        FileSessionRepository.layer(".data/agent-sessions").pipe(
+          Layer.provide(NodeServices.layer)
+        ),
+        FileMaterialRepository.layer(".data/materials/pdfs").pipe(
+          Layer.provide(PopplerPdfService.layer),
+          Layer.provide(NodeServices.layer)
+        ),
+        FileArtifactRepository.layer(".data/artifacts").pipe(
+          Layer.provide(NodeServices.layer)
+        ),
+        EssayGraderServiceLive
+      ),
+      GeminiModel
     )
-  ))
+  )
 );
 
 if (import.meta.main) {

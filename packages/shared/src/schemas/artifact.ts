@@ -55,6 +55,20 @@ export const NoteArtifact = Schema.Struct({
 });
 export type NoteArtifact = typeof NoteArtifact.Type;
 
+export const EssayQuestion = Schema.Struct({
+  id: Schema.String,
+  prompt: Schema.String
+});
+export type EssayQuestion = typeof EssayQuestion.Type;
+
+export const EssayArtifact = Schema.Struct({
+  kind: Schema.Literal("essay"),
+  id: Schema.String,
+  title: Schema.String,
+  questions: Schema.Array(EssayQuestion)
+});
+export type EssayArtifact = typeof EssayArtifact.Type;
+
 export const QuizArtifact = Schema.Struct({
   kind: Schema.Literal("quiz"),
   id: Schema.String,
@@ -63,18 +77,28 @@ export const QuizArtifact = Schema.Struct({
 });
 export type QuizArtifact = typeof QuizArtifact.Type;
 
+export const QuestionStats = Schema.Struct({
+  correctCount: Schema.Number,
+  incorrectCount: Schema.Number
+});
+export type QuestionStats = typeof QuestionStats.Type;
+
 export const TestArtifact = Schema.Struct({
   kind: Schema.Literal("test"),
   id: Schema.String,
   title: Schema.String,
-  questions: Schema.Array(TestQuestion)
+  questions: Schema.Array(TestQuestion),
+  questionStats: Schema.optional(
+    Schema.Record(Schema.String, QuestionStats)
+  )
 });
 export type TestArtifact = typeof TestArtifact.Type;
 
 export const Artifact = Schema.Union([
   NoteArtifact,
   QuizArtifact,
-  TestArtifact
+  TestArtifact,
+  EssayArtifact
 ]);
 export type Artifact = typeof Artifact.Type;
 export type ArtifactKind = Artifact["kind"];
@@ -84,7 +108,8 @@ export const ArtifactSummary = Schema.Struct({
   kind: Schema.Union([
     Schema.Literal("note"),
     Schema.Literal("quiz"),
-    Schema.Literal("test")
+    Schema.Literal("test"),
+    Schema.Literal("essay")
   ]),
   title: Schema.String
 });
@@ -215,11 +240,56 @@ export const GradedTestAttempt = Schema.Struct({
 });
 export type GradedTestAttempt = typeof GradedTestAttempt.Type;
 
+export const EssayAnswer = Schema.Struct({
+  questionId: Schema.String,
+  answer: Schema.String
+});
+export type EssayAnswer = typeof EssayAnswer.Type;
+
+export const EssayCorrection = Schema.Struct({
+  questionId: Schema.String,
+  score: Schema.Number,
+  feedback: Schema.String,
+  improvement: Schema.String
+});
+export type EssayCorrection = typeof EssayCorrection.Type;
+
+export const SubmitEssayAttemptInput = Schema.Struct({
+  artifactKind: Schema.Literal("essay"),
+  artifactId: Schema.String,
+  answers: Schema.Array(EssayAnswer)
+});
+export type SubmitEssayAttemptInput = typeof SubmitEssayAttemptInput.Type;
+
+export const UngradedEssayAttempt = Schema.Struct({
+  artifactKind: Schema.Literal("essay"),
+  status: Schema.Literal("ungraded"),
+  id: Schema.String,
+  artifactId: Schema.String,
+  answers: Schema.Array(EssayAnswer)
+});
+export type UngradedEssayAttempt = typeof UngradedEssayAttempt.Type;
+
+export const GradedEssayAttempt = Schema.Struct({
+  artifactKind: Schema.Literal("essay"),
+  status: Schema.Literal("graded"),
+  id: Schema.String,
+  artifactId: Schema.String,
+  answers: Schema.Array(EssayAnswer),
+  score: Schema.Number,
+  maxScore: Schema.Number,
+  summary: Schema.String,
+  corrections: Schema.Array(EssayCorrection)
+});
+export type GradedEssayAttempt = typeof GradedEssayAttempt.Type;
+
 export const ArtifactAttempt = Schema.Union([
   UngradedQuizAttempt,
   GradedQuizAttempt,
   UngradedTestAttempt,
-  GradedTestAttempt
+  GradedTestAttempt,
+  UngradedEssayAttempt,
+  GradedEssayAttempt
 ]);
 export type ArtifactAttempt = typeof ArtifactAttempt.Type;
 
@@ -242,3 +312,9 @@ export const SubmitAttemptInput = Schema.Union([
   SubmitTestAttemptInput
 ]);
 export type SubmitAttemptInput = typeof SubmitAttemptInput.Type;
+
+export const AddQuestionsInput = Schema.Struct({
+  artifactId: Schema.String,
+  questions: Schema.Array(TestQuestion)
+});
+export type AddQuestionsInput = typeof AddQuestionsInput.Type;

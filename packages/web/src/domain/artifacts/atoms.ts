@@ -1,4 +1,4 @@
-import type { ArtifactKind, SubmitAttemptInput } from "@proxus/shared";
+import type { ArtifactKind, SubmitAttemptInput, SubmitEssayAttemptInput } from "@proxus/shared";
 import { Effect } from "effect";
 import * as Atom from "effect/unstable/reactivity/Atom";
 import { ApiClient } from "../../api-client/client.ts";
@@ -52,5 +52,16 @@ export const submitArtifactAttemptAction = apiRuntime.fn(
           payload: input
         })
     ).pipe(Effect.withSpan("artifacts.submit", { kind: "client" })),
+  { reactivityKeys: ["artifacts"] }
+);
+
+export const submitEssayAttemptAction = apiRuntime.fn(
+  (input: SubmitEssayAttemptInput) =>
+    ApiClient.use((client) =>
+      client.artifacts.submitEssay({
+        params: { id: input.artifactId },
+        payload: input
+      })
+    ).pipe(Effect.withSpan("artifacts.submitEssay", { kind: "client" })),
   { reactivityKeys: ["artifacts"] }
 );

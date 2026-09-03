@@ -11,9 +11,12 @@ import {
   CreateArtifactInput,
   ListArtifactsInput,
   SubmitAttemptInput,
+  SubmitEssayAttemptInput,
   gradeAttempt,
   makeArtifact,
   makeUngradedAttempt,
+  makeUngradedEssayAttempt,
+  updateTestStats,
   type Artifact as ArtifactType,
   type ArtifactAttempt as ArtifactAttemptType,
   type ArtifactRepository as ArtifactRepositoryType,
@@ -135,6 +138,21 @@ export const FileArtifactRepository = {
       return attempt;
     });
 
+    const submitEssayAttempt = (input: SubmitEssayAttemptInput) => Effect.gen(function* () {
+      const artifact = yield* readArtifactFile(input.artifactId);
+      if (artifact.kind !== "essay") {
+        return yield* new ArtifactTypeMismatch({
+          artifactId: input.artifactId,
+          expected: "essay" as const,
+          actual: artifact.kind
+        });
+      }
+
+      const attempt = makeUngradedEssayAttempt(input);
+      yield* writeAttemptFile(attempt);
+      return attempt;
+    });
+
     const listAttempts = (artifactId?: string) => Effect.gen(function* () {
       const files = yield* listFiles(attemptsDirectory);
       const attempts = yield* Effect.all(
@@ -160,8 +178,14 @@ export const FileArtifactRepository = {
       const artifact = yield* readArtifactFile(attempt.artifactId);
       const graded = yield* gradeAttempt(artifact, attempt);
       yield* writeAttemptFile(graded);
+      if (graded.status === "graded" && graded.artifactKind === "test" && artifact.kind === "test") {
+        yield* writeArtifactFile(updateTestStats(artifact, graded));
+      }
       return graded;
     });
+
+    const updateArtifact = (artifact: ArtifactType): Effect.Effect<void, ArtifactRepositoryError> =>
+      writeArtifactFile(artifact);
 
     return {
       createArtifact,
@@ -170,10 +194,12 @@ export const FileArtifactRepository = {
       deleteArtifact,
       listArtifacts,
       submitAttempt,
+      submitEssayAttempt,
       saveAttempt: writeAttemptFile,
       getAttempt: readAttemptFile,
       listAttempts,
-      gradeAttempt: gradeAttemptById
+      gradeAttempt: gradeAttemptById,
+      updateArtifact
     };
   }),
   layer: (directory: string) => Layer.effect(ArtifactRepository)(FileArtifactRepository.make(directory))

@@ -249,10 +249,12 @@ const InMemoryArtifactRepository = Layer.effect(
       deleteArtifact,
       listArtifacts,
       submitAttempt,
+      submitEssayAttempt: () => Effect.die(new Error("submitEssayAttempt not implemented in eval")),
       saveAttempt,
       getAttempt,
       listAttempts,
-      gradeAttempt: gradeSavedAttempt
+      gradeAttempt: gradeSavedAttempt,
+      updateArtifact: saveArtifact
     });
   })
 ).pipe(Layer.provideMerge(ArtifactRepositoryTestRef.layer));
@@ -297,7 +299,14 @@ const makeMaterialRepository = (materials: readonly MaterialFixture[]) => Materi
       mediaType: "image/png" as const,
       data: `data:image/png;base64,${btoa(fixturePage.text)}`
     })));
-  }
+  },
+  upload: () => Effect.die(new Error("upload not implemented in eval")),
+  rename: () => Effect.die(new Error("rename not implemented in eval")),
+  delete: () => Effect.die(new Error("delete not implemented in eval")),
+  listDirectories: () => Effect.succeed([]),
+  createDirectory: () => Effect.die(new Error("createDirectory not implemented in eval")),
+  move: () => Effect.die(new Error("move not implemented in eval")),
+  getPath: () => Effect.die(new Error("getPath not implemented in eval"))
 });
 
 const toPdfMaterial = (material: MaterialFixture): PdfMaterial => ({
@@ -305,7 +314,8 @@ const toPdfMaterial = (material: MaterialFixture): PdfMaterial => ({
   title: material.title,
   fileName: material.fileName,
   pageCount: material.pages.length,
-  uploadedAt: material.uploadedAt
+  uploadedAt: material.uploadedAt,
+  directory: ""
 });
 
 const makeEvalLayer = (testCase: ArtifactAuthoringEvalCase) => Layer.mergeAll(
