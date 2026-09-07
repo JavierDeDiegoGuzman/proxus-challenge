@@ -5,24 +5,30 @@
   "type": "module",
   "main": "./src/main.tsx",
   "scripts": {
-    "dev": "tailwindcss -i src/styles.input.css -o src/styles.generated.css && sh -c 'tailwindcss -i src/styles.input.css -o src/styles.generated.css --watch & vite; kill $!'",
+    "dev": "tailwindcss -i src/styles.input.css -o src/styles.generated.css && concurrently \"tailwindcss -i src/styles.input.css -o src/styles.generated.css --watch\" \"vite\"",
     "build": "tailwindcss -i src/styles.input.css -o src/styles.generated.css --minify && vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@dagrejs/dagre": "^3.1.1",
     "@effect/atom-react": "4.0.0-beta.83",
     "@proxus/shared": "workspace:*",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
+    "@xyflow/react": "^12.11.6",
     "effect": "4.0.0-beta.83",
+    "lucide-react": "^1.41.0",
+    "pdfjs-dist": "^5.4.296",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
+    "react-pdf": "^10.5.0",
     "streamdown": "^2.5.0",
     "tailwindcss": "^4.3.1"
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.1",
     "@vitejs/plugin-react": "^6.0.2",
+    "concurrently": "^10.0.5",
     "vite": "^8.0.16"
   }
 }
