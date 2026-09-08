@@ -1,12 +1,7 @@
-import { useAtomRefresh } from "@effect/atom-react";
 import type { AgentMessage } from "@proxus/shared";
-import { useRef, useState } from "react";
 import { Streamdown } from "streamdown";
 import "streamdown/styles.css";
-import { artifactsQuery } from "../domain/artifacts/atoms.ts";
-import { materialsQuery } from "../domain/materials/atoms.ts";
-import { applyInvalidations, invalidationsForToolCall } from "../domain/tutor/invalidation.ts";
-import { streamTutorMessage } from "../domain/tutor/stream.ts";
+import { useTutorChat } from "../domain/tutor/use-tutor-chat.ts";
 
 const starterPrompts = [
   "List my uploaded materials",
@@ -15,92 +10,64 @@ const starterPrompts = [
 ] as const;
 
 export function Chat() {
-  const [messages, setMessages] = useState<readonly AgentMessage[]>([]);
-  const [input, setInput] = useState("");
-  const [isSending, setIsSending] = useState(false);
-  const [error, setError] = useState<string | undefined>();
-  const refreshArtifacts = useAtomRefresh(artifactsQuery);
-  const refreshMaterials = useAtomRefresh(materialsQuery);
-  const pendingInvalidations = useRef<Array<ReturnType<typeof invalidationsForToolCall>>>([]);
-
-  const submit = async (nextInput: string) => {
-    const trimmed = nextInput.trim();
-    if (trimmed.length === 0 || isSending) {
-      return;
-    }
-
-    setIsSending(true);
-    setError(undefined);
-    pendingInvalidations.current = [];
-
-    try {
-      for await (const event of streamTutorMessage({
-        input: trimmed,
-        messages,
-        maxSteps: 8
-      })) {
-        if (event.type === "done") {
-          continue;
-        }
-
-        const message = event.message;
-        setMessages((current) => [...current, message]);
-
-        if (message.role === "tool-call") {
-          pendingInvalidations.current.push(invalidationsForToolCall(message));
-        }
-
-        if (message.role === "tool-result") {
-          const keys = pendingInvalidations.current.shift() ?? [];
-          if (!message.isFailure) {
-            applyInvalidations(keys, {
-              refreshArtifacts,
-              refreshMaterials
-            });
-          }
-        }
-      }
-
-      setInput("");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setIsSending(false);
-    }
-  };
+  const chat = useTutorChat();
 
   return (
-    <main className="grid h-screen max-h-screen min-w-0 grid-rows-[auto_1fr_auto_auto] bg-slate-950 max-md:h-auto max-md:max-h-none">
-      <header className="flex items-center justify-between gap-4 border-slate-800 border-b px-6 py-5">
+    <main className="grid h-screen max-h-screen min-w-0 grid-rows-[auto_1fr_auto_auto] bg-canvas max-md:h-auto max-md:max-h-none">
+      <header className="flex items-center justify-between gap-4 border-b border-line px-6 py-5">
         <div>
-          <p className="mb-1 font-bold text-sky-400 text-xs uppercase tracking-widest">Ephemeral session</p>
-          <h1 className="m-0 font-bold text-3xl text-slate-100">Academic tutor</h1>
+          <p
+            className="mb-1 text-brand"
+            style={{
+              fontFamily: "var(--font-mono)",
+              fontSize: "11px",
+              fontWeight: 500,
+              letterSpacing: ".14em",
+              textTransform: "uppercase",
+            }}
+          >
+            Ephemeral session
+          </p>
+          <h1
+            className="m-0 text-ink"
+            style={{ fontSize: 20, fontWeight: 600, letterSpacing: "-.02em" }}
+          >
+            Academic tutor
+          </h1>
         </div>
         <button
-          className="rounded-full border border-slate-700 px-4 py-2 text-slate-200 hover:border-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-full border border-line-strong bg-transparent text-ink-mute hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
+          style={{ padding: "8px 16px", fontSize: 13, transitionDuration: "120ms", transitionTimingFunction: "var(--ease-dc)" }}
           type="button"
-          onClick={() => setMessages([])}
-          disabled={messages.length === 0}
+          onClick={chat.clear}
+          disabled={chat.messages.length === 0 || chat.status === "sending"}
         >
           Clear chat
         </button>
       </header>
 
       <section className="flex flex-col gap-4 overflow-y-auto p-6" aria-live="polite">
-        {messages.length === 0
+        {chat.messages.length === 0
           ? (
               <div className="m-auto w-full max-w-3xl text-center">
-                <h2 className="m-0 text-balance font-bold text-4xl text-slate-100 leading-tight md:text-6xl">
+                <h2
+                  className="m-0 text-balance text-ink"
+                  style={{ fontSize: 30, fontWeight: 600, letterSpacing: "-.025em", lineHeight: 1.15 }}
+                >
                   Ask about your materials, notes, quizzes, or tests.
                 </h2>
-                <p className="mt-4 text-slate-400">The chat history lives only in browser memory. Refreshing starts over.</p>
+                <p className="mt-4 text-ink-mute" style={{ fontSize: 14.5, lineHeight: 1.7 }}>
+                  The chat history lives only in browser memory. Refreshing starts over.
+                </p>
                 <div className="mt-6 grid grid-cols-3 gap-3 max-lg:grid-cols-1">
                   {starterPrompts.map((prompt) => (
                     <button
-                      className="rounded-2xl border border-slate-700 bg-slate-900 p-4 text-slate-200 hover:border-sky-400"
+                      className="rounded-2xl border border-line-strong bg-transparent text-ink-mute hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
+                      style={{ padding: 16, fontSize: 13, transitionDuration: "120ms", transitionTimingFunction: "var(--ease-dc)" }}
                       key={prompt}
                       type="button"
-                      onClick={() => void submit(prompt)}
+                      disabled={chat.status === "sending"}
+                      onClick={() => chat.submit(prompt)}
                     >
                       {prompt}
                     </button>
@@ -108,32 +75,115 @@ export function Chat() {
                 </div>
               </div>
             )
-          : messages.map((message, index) => <MessageBubble key={index} message={message} />)}
+          : chat.messages.map((message, index) => <MessageBubble key={index} message={message} />)}
+        {chat.status === "sending" && (
+          chat.messages.length === 0 || chat.messages[chat.messages.length - 1]?.role !== "assistant"
+        ) && (
+          <div className="flex justify-start px-6">
+            <div className="rounded-2xl border border-line bg-surface shadow-card px-4 py-3">
+              <span className="animate-pulse text-ink-faint">···</span>
+            </div>
+          </div>
+        )}
+        {chat.stopped && chat.status === "idle" && (
+          <p className="px-6 text-ink-faint m-0" style={{ fontSize: 12 }}>
+            Stopped
+          </p>
+        )}
       </section>
 
-      {error === undefined ? null : <p className="m-0 px-6 pb-3 text-red-200">{error}</p>}
+      {chat.error === undefined ? null : (
+        <div className="mx-6 mb-3 flex items-center justify-between gap-4 rounded-xl border border-danger-line bg-danger-tint px-4 py-3">
+          <p className="m-0 text-danger-ink" style={{ fontSize: 13 }}>{chat.error}</p>
+          {chat.canRetry && (
+            <button
+              type="button"
+              onClick={chat.retry}
+              className="shrink-0 rounded-full border border-danger-line text-danger-ink hover:border-danger"
+              style={{ padding: "4px 12px", fontSize: 13 }}
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
 
       <form
-        className="grid grid-cols-[1fr_auto] gap-3 border-slate-800 border-t bg-slate-950/90 px-6 pt-4 pb-6"
+        className="grid grid-cols-[1fr_auto] gap-3 border-t border-line bg-surface-raised px-6 pt-4 pb-6"
         onSubmit={(event) => {
           event.preventDefault();
-          void submit(input);
+          chat.submit(chat.input);
         }}
       >
         <textarea
-          className="w-full resize-y rounded-2xl border border-slate-700 bg-slate-900 px-4 py-3 text-slate-100 outline-none focus:border-transparent focus:ring-2 focus:ring-sky-400"
-          value={input}
-          onChange={(event) => setInput(event.currentTarget.value)}
-          placeholder="Ask your tutor something…"
+          className="w-full resize-y bg-surface border border-line-strong text-ink outline-none disabled:cursor-not-allowed disabled:opacity-60"
+          style={{
+            borderRadius: 14,
+            padding: "14px 16px",
+            fontSize: 14.5,
+            lineHeight: 1.7,
+            transitionProperty: "border-color, box-shadow",
+            transitionDuration: "120ms",
+            transitionTimingFunction: "var(--ease-dc)",
+          }}
+          onFocus={(e) => {
+            e.currentTarget.style.borderColor = "var(--color-focus-line)";
+            e.currentTarget.style.boxShadow = "0 0 0 3px var(--color-focus-ring)";
+          }}
+          onBlur={(e) => {
+            e.currentTarget.style.borderColor = "";
+            e.currentTarget.style.boxShadow = "";
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              chat.submit(chat.input);
+            }
+          }}
+          value={chat.input}
+          onChange={(event) => chat.setInput(event.currentTarget.value)}
+          placeholder={chat.status === "sending" ? "Waiting for the tutor…" : "Ask your tutor something…"}
           rows={3}
+          disabled={chat.status === "sending"}
+          aria-busy={chat.status === "sending"}
         />
-        <button
-          className="self-end rounded-full border border-slate-700 bg-slate-900 px-5 py-3 text-slate-100 hover:border-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
-          type="submit"
-          disabled={isSending || input.trim().length === 0}
-        >
-          {isSending ? "Thinking…" : "Send"}
-        </button>
+        {chat.status === "sending"
+          ? (
+              <button
+                type="button"
+                onClick={chat.stop}
+                className="self-end rounded-full border border-line-strong bg-surface-raised text-ink hover:border-brand"
+                style={{
+                  padding: "12px 20px",
+                  fontSize: 14,
+                  fontWeight: 600,
+                  transitionProperty: "border-color",
+                  transitionDuration: "120ms",
+                  transitionTimingFunction: "var(--ease-dc)",
+                }}
+              >
+                Stop
+              </button>
+            )
+          : (
+              <button
+                type="submit"
+                disabled={chat.input.trim().length === 0}
+                className="self-end text-white bg-brand hover:bg-brand-hover disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none"
+                style={{
+                  borderRadius: 8,
+                  padding: "12px 20px",
+                  fontSize: 14,
+                  fontWeight: 600,
+                  boxShadow: "var(--shadow-brand)",
+                  transitionProperty: "background-color, box-shadow",
+                  transitionDuration: "120ms",
+                  transitionTimingFunction: "var(--ease-dc)",
+                }}
+              >
+                Send
+              </button>
+            )}
       </form>
     </main>
   );
@@ -142,11 +192,14 @@ export function Chat() {
 function MessageBubble({ message }: { readonly message: AgentMessage }) {
   if (message.role === "tool-call" || message.role === "tool-result") {
     return (
-      <details className="w-full rounded-2xl border border-slate-800 bg-slate-950 p-4 text-slate-400">
-        <summary className="cursor-pointer">
+      <details className="w-full rounded-2xl border border-line bg-surface p-4 text-ink-faint">
+        <summary className="cursor-pointer" style={{ fontSize: 13 }}>
           {message.role === "tool-call" ? `Tool call: ${message.name}` : `Tool result: ${message.name}`}
         </summary>
-        <pre className="mt-3 overflow-x-auto whitespace-pre-wrap text-sm">
+        <pre
+          className="mt-3 overflow-x-auto whitespace-pre-wrap"
+          style={{ fontFamily: "var(--font-mono)", fontSize: 12 }}
+        >
           {JSON.stringify(message.role === "tool-call" ? message.input : message.result, null, 2)}
         </pre>
       </details>
@@ -154,14 +207,26 @@ function MessageBubble({ message }: { readonly message: AgentMessage }) {
   }
 
   return (
-    <article className={message.role === "user"
-      ? "max-w-3xl self-end rounded-2xl border border-blue-700 bg-blue-950 p-4"
-      : "max-w-3xl self-start rounded-2xl border border-slate-800 bg-slate-900 p-4"}
+    <article
+      className={
+        message.role === "user"
+          ? "max-w-3xl self-end rounded-2xl border border-brand-tint bg-brand-tint p-4"
+          : "max-w-3xl self-start rounded-2xl border border-line bg-surface shadow-card p-4"
+      }
     >
-      <span className="mb-2 block font-bold text-sky-400 text-xs uppercase tracking-wide">
+      <span
+        className={`mb-2 block ${message.role === "user" ? "text-brand" : "text-ink-faint"}`}
+        style={{
+          fontFamily: "var(--font-mono)",
+          fontSize: 11,
+          fontWeight: 500,
+          letterSpacing: ".14em",
+          textTransform: "uppercase",
+        }}
+      >
         {message.role === "user" ? "You" : "Tutor"}
       </span>
-      <div className="text-slate-100 leading-7">
+      <div className="text-ink-soft" style={{ fontSize: 14.5, lineHeight: 1.7 }}>
         <Streamdown>{message.content}</Streamdown>
       </div>
     </article>

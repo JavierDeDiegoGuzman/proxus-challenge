@@ -8,15 +8,23 @@ export function App() {
 
   return (
     <div
-      className="grid h-screen min-h-screen overflow-hidden bg-slate-950 text-slate-100"
+      className="grid h-screen min-h-screen overflow-hidden bg-canvas text-ink"
       style={{
         gridTemplateColumns: selectedArtifactId === null
-          ? "340px minmax(0, 1fr)"
-          : "340px minmax(0, 1fr) 420px"
+          ? "252px minmax(0, 1fr)"
+          : "252px minmax(0, 1fr) 420px"
       }}
     >
-      <Sidebar selectedArtifactId={selectedArtifactId} onSelectArtifact={setSelectedArtifactId} />
-      {selectedArtifactId !== null && <ArtifactWorkspace artifactId={selectedArtifactId} />}
+      <Sidebar
+        selectedArtifactId={selectedArtifactId}
+        onSelectArtifact={(id) => setSelectedArtifactId((current) => current === id ? null : id)}
+      />
+      {selectedArtifactId !== null && (
+        <ArtifactWorkspace
+          artifactId={selectedArtifactId}
+          onClose={() => setSelectedArtifactId(null)}
+        />
+      )}
       <Chat />
     </div>
   );

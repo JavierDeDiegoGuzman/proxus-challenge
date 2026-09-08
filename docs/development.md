@@ -2,11 +2,11 @@
 
 ## Requisitos
 
-- Node.js 20+.
+- Node.js 22.18+ (vitest 5 exige `^22.12 || ^24 || >=26`; los scripts CLI usan `import.meta.main`).
 - pnpm.
 - Poppler si vas a trabajar con PDFs:
   - macOS: `brew install poppler`
-  - comandos esperados: `pdfinfo`, `pdftoppm`
+  - comandos esperados: `pdfinfo`, `pdftoppm`, `pdftotext`
 - Google Gemini API key si vas a probar AI.
 
 ## Setup
@@ -20,7 +20,7 @@ Edita `.env`:
 
 ```env
 GOOGLE_GENERATIVE_AI_API_KEY=...
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.6-flash
 PORT=3000
 WEB_PORT=5173
 PROXUS_API_URL=http://localhost:3000
@@ -69,7 +69,7 @@ artifacts create '{"kind":"quiz","title":"Demo","questions":[]}'
 
 ## Troubleshooting
 
-### `pdfinfo` o `pdftoppm` no existe
+### `pdfinfo`, `pdftoppm` o `pdftotext` no existe
 
 Instala Poppler y reinicia el proceso del server.
 
@@ -78,7 +78,7 @@ Instala Poppler y reinicia el proceso del server.
 El server valida dependencias críticas al arrancar:
 
 - `GOOGLE_GENERATIVE_AI_API_KEY` debe existir y no estar vacía.
-- `pdfinfo` y `pdftoppm` deben estar disponibles en `PATH`.
+- `pdfinfo`, `pdftoppm` y `pdftotext` deben estar disponibles en `PATH`.
 
 Esto es intencional: preferimos fallar temprano antes que levantar una app que fallará al primer uso de AI/PDF.
 

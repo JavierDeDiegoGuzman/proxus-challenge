@@ -6,20 +6,23 @@ import { makeAcademicTutorHarness } from "../../academic-tutor.ts";
 import {
   Artifact,
   ArtifactAttempt,
+  type CreateArtifactInput,
+  type ListArtifactsInput,
+  type SubmitAttemptInput
+} from "@proxus/shared";
+import {
   ArtifactNotFound,
   ArtifactRepository,
   ArtifactTypeMismatch,
   AttemptNotFound,
   type ArtifactRepositoryError,
-  type CreateArtifactInput,
-  type ListArtifactsInput,
-  type SubmitAttemptInput,
   gradeAttempt
 } from "../../../artifacts/artifact.ts";
 import {
   MaterialNotFound,
   MaterialRepository,
   type MaterialPageImages,
+  type MaterialPageTexts,
   type PdfMaterial
 } from "../../../materials/material.ts";
 
@@ -248,11 +251,19 @@ const InMemoryArtifactRepository = Layer.effect(
 
 const makeMaterialRepository = (materials: readonly MaterialFixture[]) => MaterialRepository.of({
   list: () => Effect.succeed(materials.map(toPdfMaterial)),
+  // The dataset is fixed: uploading is not part of what these evals exercise.
+  save: () => Effect.die("save is not supported by the eval material repository"),
   get: (id) => {
     const material = materials.find((candidate) => candidate.id === id);
     return material === undefined
       ? Effect.fail(new MaterialNotFound({ materialId: id }))
       : Effect.succeed(toPdfMaterial(material));
+  },
+  delete: (id) => {
+    const material = materials.find((candidate) => candidate.id === id);
+    return material === undefined
+      ? Effect.fail(new MaterialNotFound({ materialId: id }))
+      : Effect.void;
   },
   renderPages: (id, pages) => {
     const material = materials.find((candidate) => candidate.id === id);
@@ -273,6 +284,26 @@ const makeMaterialRepository = (materials: readonly MaterialFixture[]) => Materi
       type: "material-page-images",
       material: toPdfMaterial(material),
       pages: renderedPages
+    });
+  },
+  extractText: (id, pages) => {
+    const material = materials.find((candidate) => candidate.id === id);
+    if (material === undefined) {
+      return Effect.fail(new MaterialNotFound({ materialId: id }));
+    }
+
+    const extractedPages = pages.map((page) => {
+      const fixturePage = material.pages.find((candidate) => candidate.page === page);
+      return {
+        page,
+        text: fixturePage?.text ?? `Page ${page}`
+      };
+    });
+
+    return Effect.succeed<MaterialPageTexts>({
+      type: "material-page-texts",
+      material: toPdfMaterial(material),
+      pages: extractedPages
     });
   }
 });
@@ -400,7 +431,7 @@ const runEvalCase = (
 ) => Effect.gen(function* () {
   const materialRepository = yield* MaterialRepository;
   const artifactRepository = yield* ArtifactRepository;
-  const harness = makeAcademicTutorHarness(materialRepository, artifactRepository);
+  const harness = makeAcademicTutorHarness(materialRepository, artifactRepository, "No PDF materials have been uploaded yet.");
   const session = AgentSession.make(harness);
   const result = yield* session.run({
     input: testCase.input,

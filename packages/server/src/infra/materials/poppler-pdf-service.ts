@@ -12,30 +12,32 @@ const make = (): Effect.Effect<PdfServiceType, PdfServiceError, ChildProcessSpaw
     ChildProcess.make(command, ["-v"])
   ).pipe(
     Effect.mapError((reason) => new PdfServiceError({
-      reason: `Missing required Poppler command "${command}". Install Poppler so pdfinfo and pdftoppm are available on PATH. Cause: ${String(reason)}`
+      reason: `Missing required Poppler command "${command}". Install Poppler so pdfinfo, pdftoppm, and pdftotext are available on PATH. Cause: ${String(reason)}`
     })),
     Effect.flatMap((exitCode) => exitCode === 0
       ? Effect.void
       : Effect.fail(new PdfServiceError({
-          reason: `Missing required Poppler command "${command}". Install Poppler so pdfinfo and pdftoppm are available on PATH. Exit code: ${exitCode}`
+          reason: `Missing required Poppler command "${command}". Install Poppler so pdfinfo, pdftoppm, and pdftotext are available on PATH. Exit code: ${exitCode}`
         }))
     )
   );
 
   yield* assertExecutable("pdfinfo");
   yield* assertExecutable("pdftoppm");
+  yield* assertExecutable("pdftotext");
 
+  // Throwing inside `Effect.map` would produce a defect, which no `mapError` can
+  // convert: an unreadable PDF would then be a 500 instead of a rejected upload.
   const pageCount = (pdfPath: string) => spawner.string(
     ChildProcess.make("pdfinfo", [pdfPath])
   ).pipe(
-    Effect.map((output) => {
+    Effect.mapError((reason) => new PdfServiceError({ reason })),
+    Effect.flatMap((output) => {
       const match = /^Pages:\s+(\d+)$/m.exec(output);
-      if (match === null) {
-        throw new Error(`Could not read page count for ${pdfPath}`);
-      }
-      return Number(match[1]);
-    }),
-    Effect.mapError((reason) => new PdfServiceError({ reason }))
+      return match === null
+        ? Effect.fail(new PdfServiceError({ reason: `Could not read page count for ${pdfPath}` }))
+        : Effect.succeed(Number(match[1]));
+    })
   );
 
   const renderPage: PdfServiceType["renderPage"] = ({ path: pdfPath, page, dpi = 144 }) => Effect.gen(function* () {
@@ -45,7 +47,7 @@ const make = (): Effect.Effect<PdfServiceType, PdfServiceError, ChildProcessSpaw
     const outputPrefix = path.join(tempDirectory, `page-${page}`);
     const imagePath = `${outputPrefix}.png`;
 
-    yield* spawner.exitCode(
+    const exitCode = yield* spawner.exitCode(
       ChildProcess.make("pdftoppm", [
         "-singlefile",
         "-f",
@@ -62,6 +64,12 @@ const make = (): Effect.Effect<PdfServiceType, PdfServiceError, ChildProcessSpaw
       Effect.mapError((reason) => new PdfServiceError({ reason }))
     );
 
+    if (exitCode !== 0) {
+      return yield* new PdfServiceError({
+        reason: `pdftoppm exited with code ${exitCode} rendering page ${page} of ${pdfPath}`
+      });
+    }
+
     const bytes = yield* fs.readFile(imagePath).pipe(
       Effect.mapError((reason) => new PdfServiceError({ reason }))
     );
@@ -75,9 +83,24 @@ const make = (): Effect.Effect<PdfServiceType, PdfServiceError, ChildProcessSpaw
       mediaType: "image/png" as const,
       data: `data:image/png;base64,${uint8ArrayToBase64(bytes)}`
     };
-  });
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: "20 seconds",
+      orElse: () => Effect.fail(new PdfServiceError({ reason: `pdftoppm timed out after 20 seconds rendering page ${page} of ${pdfPath}` }))
+    })
+  );
 
-  return { pageCount, renderPage };
+  const extractPageText: PdfServiceType["extractPageText"] = ({ path: pdfPath, page }) =>
+    spawner.string(
+      ChildProcess.make("pdftotext", [
+        "-f", String(page), "-l", String(page), "-enc", "UTF-8", pdfPath, "-"
+      ])
+    ).pipe(
+      Effect.map((text) => ({ page, text })),
+      Effect.mapError((reason) => new PdfServiceError({ reason }))
+    );
+
+  return { pageCount, renderPage, extractPageText };
 });
 
 export const PopplerPdfService = {
