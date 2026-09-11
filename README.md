@@ -1,8 +1,6 @@
 # PROXUS — De un generador de quizzes a un espacio de estudio
 
-Una evolución del tutor inicial para estudiar PDFs mediante cuatro fases: **Comprende, Reconstruye, Explica y Repasa**. Añadí práctica adaptativa, preguntas dudosas, examen final, explicación por voz y un cierre que ayuda a recuperar el hilo en la siguiente visita.
-
-Es un MVP local para el challenge, no una aplicación multiusuario lista para producción. He priorizado el núcleo educativo, la experiencia y las decisiones que puedo explicar.
+Una evolución del tutor inicial para estudiar PDFs mediante cuatro fases: **Comprende, Reconstruye, Explica y Repasa**. He añadido práctica adaptativa, preguntas dudosas, examen final, explicación por voz y un cierre que ayuda a recuperar el hilo en la siguiente visita.
 
 ## Qué problema elegí
 
