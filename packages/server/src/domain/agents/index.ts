@@ -1,25 +1,20 @@
 import { Effect, Layer, Schema } from "effect";
-import {
-  LanguageModel,
-  Model as AiModel,
-  Tool,
-  Toolkit
-} from "effect/unstable/ai";
+import { LanguageModel, Model as AiModel, Tool, Toolkit } from "effect/unstable/ai";
 import { GeminiModel } from "./gemini.ts";
 
 const Sum = Tool.make("sum", {
   description: "Add two numbers",
   parameters: Schema.Struct({
     a: Schema.Number,
-    b: Schema.Number
+    b: Schema.Number,
   }),
-  success: Schema.Number
+  success: Schema.Number,
 });
 
 const SumToolkit = Toolkit.make(Sum);
 
 const SumToolkitLive = SumToolkit.toLayer({
-  sum: ({ a, b }) => Effect.succeed(a + b)
+  sum: ({ a, b }) => Effect.succeed(a + b),
 });
 
 export const sumAgent = Effect.gen(function* () {
@@ -30,7 +25,7 @@ export const sumAgent = Effect.gen(function* () {
   const response = yield* LanguageModel.generateText({
     prompt: "What is 2 + 3? Use the sum tool.",
     toolkit,
-    toolChoice: { tool: "sum" } as const
+    toolChoice: { tool: "sum" } as const,
   });
 
   const result = response.toolResults[0]?.result;
@@ -40,9 +35,7 @@ export const sumAgent = Effect.gen(function* () {
   console.log(`2 + 3 = ${result}`);
 
   return result;
-}).pipe(
-  Effect.provide(Layer.mergeAll(SumToolkitLive, GeminiModel))
-);
+}).pipe(Effect.provide(Layer.mergeAll(SumToolkitLive, GeminiModel)));
 
 if (import.meta.main) {
   Effect.runPromise(sumAgent);

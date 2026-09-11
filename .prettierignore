@@ -1,0 +1,16 @@
+node_modules/
+.pnpm-store/
+dist/
+build/
+coverage/
+.data/
+**/.data/
+.env
+.env.*
+*.lock
+pnpm-lock.yaml
+packages/web/src/styles.generated.css
+PLAN-MAESTRO-PARA-IMPLEMENTAR.md
+HISTORICO-PLAN-MAESTRO-*.md
+docs/
+*.pdf

@@ -5,7 +5,10 @@
   "type": "module",
   "packageManager": "pnpm@10.23.0",
   "scripts": {
+    "test": "pnpm --filter @proxus/server run test",
     "dev": "pnpm --parallel --filter @proxus/server --filter @proxus/web run dev",
+    "format": "prettier --write \"packages/**/*.{ts,tsx,js,mjs,cjs,json,css}\" \"*.{js,mjs,cjs,json}\"",
+    "format:check": "prettier --check \"packages/**/*.{ts,tsx,js,mjs,cjs,json,css}\" \"*.{js,mjs,cjs,json}\"",
     "prepare": "effect-language-service patch",
     "typecheck": "pnpm -r typecheck",
     "typecheck:root": "tsc --noEmit"
@@ -13,6 +16,7 @@
   "devDependencies": {
     "@effect/language-service": "^0.86.2",
     "@types/node": "^25.9.3",
+    "prettier": "^3.9.6",
     "tsx": "^4.22.4",
     "typescript": "^5"
   },

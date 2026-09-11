@@ -3,9 +3,9 @@ export interface GoogleSearchOptions {
 }
 
 export const googleSearch = (options: GoogleSearchOptions = {}) => ({
-  googleSearch: options
+  googleSearch: options,
 });
 
 export const codeExecution = () => ({
-  codeExecution: {}
+  codeExecution: {},
 });

@@ -1,34 +1,40 @@
+import { ApiErrors } from "./errors.ts";
 import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup } from "effect/unstable/httpapi";
-import { Artifact, ArtifactAttempt, ArtifactListResponse, SubmitAttemptInput } from "../schemas/artifact.ts";
+import {
+  PublicArtifact,
+  ArtifactAttempt,
+  ArtifactListResponse,
+  SubmitAttemptInput,
+} from "../schemas/artifact.ts";
 
 const ArtifactKindQuery = Schema.Struct({
-  kind: Schema.optional(Schema.Union([
-    Schema.Literal("note"),
-    Schema.Literal("quiz"),
-    Schema.Literal("test")
-  ]))
+  kind: Schema.optional(
+    Schema.Union([Schema.Literal("note"), Schema.Literal("quiz"), Schema.Literal("test")]),
+  ),
 });
 
 export class ArtifactsApi extends HttpApiGroup.make("artifacts")
   .add(
     HttpApiEndpoint.get("list", "/", {
       query: ArtifactKindQuery,
-      success: ArtifactListResponse
+      success: ArtifactListResponse,
+      error: ApiErrors,
     }),
     HttpApiEndpoint.get("get", "/:id", {
       params: {
-        id: Schema.String
+        id: Schema.String,
       },
-      success: Artifact
+      success: PublicArtifact,
+      error: ApiErrors,
     }),
     HttpApiEndpoint.post("submit", "/:id/submit", {
       params: {
-        id: Schema.String
+        id: Schema.String,
       },
       payload: SubmitAttemptInput,
-      success: ArtifactAttempt
-    })
+      success: ArtifactAttempt,
+      error: ApiErrors,
+    }),
   )
-  .prefix("/artifacts")
-{}
+  .prefix("/artifacts") {}

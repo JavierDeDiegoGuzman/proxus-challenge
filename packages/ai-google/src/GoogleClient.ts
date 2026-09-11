@@ -12,7 +12,7 @@ export class GoogleClientError extends Data.TaggedError("GoogleClientError")<{
 export interface GoogleClient {
   readonly generateContent: (
     model: string,
-    request: Generated.GenerateContentRequest
+    request: Generated.GenerateContentRequest,
   ) => Effect.Effect<Generated.GenerateContentResponse, GoogleClientError>;
 }
 
@@ -29,29 +29,30 @@ export const make = (config: GoogleConfig): GoogleClient => {
           const response = await fetch(url, {
             method: "POST",
             headers: {
-              "content-type": "application/json"
+              "content-type": "application/json",
             },
             body: JSON.stringify(request),
-            signal
+            signal,
           });
 
           if (!response.ok) {
             throw new GoogleClientError({
               cause: await response.text(),
               message: `Google Generative AI request failed with status ${response.status}`,
-              status: response.status
+              status: response.status,
             });
           }
 
-          return await response.json() as Generated.GenerateContentResponse;
+          return (await response.json()) as Generated.GenerateContentResponse;
         },
-        catch: (cause) => cause instanceof GoogleClientError
-          ? cause
-          : new GoogleClientError({
-            cause,
-            message: "Google Generative AI request failed"
-          })
-      })
+        catch: (cause) =>
+          cause instanceof GoogleClientError
+            ? cause
+            : new GoogleClientError({
+                cause,
+                message: "Google Generative AI request failed",
+              }),
+      }),
   };
 };
 

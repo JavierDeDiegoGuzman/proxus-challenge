@@ -5,8 +5,8 @@ import { apiRuntime } from "../../lib/runtime.ts";
 
 export const materialsQuery = apiRuntime
   .atom(
-    ApiClient.use((client) =>
-      client.materials.list()
-    ).pipe(Effect.withSpan("materials.list", { kind: "client" }))
+    ApiClient.use((client) => client.materials.list()).pipe(
+      Effect.withSpan("materials.list", { kind: "client" }),
+    ),
   )
   .pipe(Atom.keepAlive, Atom.withReactivity(["materials"]));

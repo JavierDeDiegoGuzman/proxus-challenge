@@ -1,29 +1,30 @@
 import { Config, Data, Effect, Layer, Redacted, Schema, Stream } from "effect";
-import {
-  AiError,
-  LanguageModel,
-  Model as AiModel,
-  Response
-} from "effect/unstable/ai";
+import { AiError, LanguageModel, Model as AiModel, Response } from "effect/unstable/ai";
 
-const defaultModel = "gemini-2.5-flash";
+const defaultModel = "gemini-flash-lite-latest";
 
 const FunctionCall = Schema.Struct({
   name: Schema.optional(Schema.String),
-  args: Schema.optional(Schema.Record(Schema.String, Schema.Unknown))
+  args: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
 });
 
 const GeminiPart = Schema.Struct({
   text: Schema.optional(Schema.String),
-  functionCall: Schema.optional(FunctionCall)
+  functionCall: Schema.optional(FunctionCall),
 });
 
 const GeminiResponse = Schema.Struct({
-  candidates: Schema.optional(Schema.Array(Schema.Struct({
-    content: Schema.optional(Schema.Struct({
-      parts: Schema.optional(Schema.Array(GeminiPart))
-    }))
-  })))
+  candidates: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        content: Schema.optional(
+          Schema.Struct({
+            parts: Schema.optional(Schema.Array(GeminiPart)),
+          }),
+        ),
+      }),
+    ),
+  ),
 });
 
 type GeminiPart = typeof GeminiPart.Type;
@@ -35,7 +36,7 @@ class GeminiConfigError extends Data.TaggedError("GeminiConfigError")<{
 const GeminiConfig = Effect.gen(function* () {
   const apiKey = yield* Config.redacted("GOOGLE_GENERATIVE_AI_API_KEY");
   const model = yield* Config.string("GEMINI_MODEL").pipe(
-    Config.orElse(() => Config.succeed(defaultModel))
+    Config.orElse(() => Config.succeed(defaultModel)),
   );
 
   const apiKeyValue = Redacted.value(apiKey).trim();
@@ -46,7 +47,7 @@ const GeminiConfig = Effect.gen(function* () {
 
   return {
     apiKey: apiKeyValue,
-    model: model.trim().length === 0 ? defaultModel : model.trim()
+    model: model.trim().length === 0 ? defaultModel : model.trim(),
   };
 });
 
@@ -54,7 +55,7 @@ const toAiError = (description: string) =>
   AiError.make({
     module: "GeminiLanguageModel",
     method: "generateText",
-    reason: new AiError.UnknownError({ description })
+    reason: new AiError.UnknownError({ description }),
   });
 
 type GeminiContentPart =
@@ -67,9 +68,13 @@ interface GeminiTextContent {
 }
 
 const messageText = (message: LanguageModel.ProviderOptions["prompt"]["content"][number]) =>
-  messageParts(message).flatMap((part) => "text" in part ? [part.text] : []).join("\n");
+  messageParts(message)
+    .flatMap((part) => ("text" in part ? [part.text] : []))
+    .join("\n");
 
-const messageParts = (message: LanguageModel.ProviderOptions["prompt"]["content"][number]): readonly GeminiContentPart[] => {
+const messageParts = (
+  message: LanguageModel.ProviderOptions["prompt"]["content"][number],
+): readonly GeminiContentPart[] => {
   if (typeof message.content === "string") {
     return [{ text: message.content }];
   }
@@ -81,9 +86,7 @@ const messageParts = (message: LanguageModel.ProviderOptions["prompt"]["content"
 
     if (part.type === "file") {
       const data = fileDataToBase64(part.data);
-      return data === undefined
-        ? []
-        : [{ inlineData: { mimeType: part.mediaType, data } }];
+      return data === undefined ? [] : [{ inlineData: { mimeType: part.mediaType, data } }];
     }
 
     return [];
@@ -91,12 +94,18 @@ const messageParts = (message: LanguageModel.ProviderOptions["prompt"]["content"
 };
 
 const fileDataToBase64 = (data: string | Uint8Array | URL) => {
-  if (typeof data !== "string") {
-    return undefined;
+  if (typeof data === "string") {
+    const dataUrlMatch = /^data:[^;]+;base64,(.*)$/.exec(data);
+    return dataUrlMatch?.[1] ?? data;
   }
 
-  const dataUrlMatch = /^data:[^;]+;base64,(.*)$/.exec(data);
-  return dataUrlMatch?.[1] ?? data;
+  if (data instanceof Uint8Array) {
+    return Buffer.from(data).toString("base64");
+  }
+
+  throw new Error(
+    "GeminiLanguageModel does not support URL file inputs; provide base64 data instead.",
+  );
 };
 
 const promptSystemInstruction = (prompt: LanguageModel.ProviderOptions["prompt"]) => {
@@ -105,17 +114,17 @@ const promptSystemInstruction = (prompt: LanguageModel.ProviderOptions["prompt"]
     .map(messageText)
     .join("\n");
 
-  return text.length === 0
-    ? undefined
-    : { parts: [{ text }] };
+  return text.length === 0 ? undefined : { parts: [{ text }] };
 };
 
-const promptContents = (prompt: LanguageModel.ProviderOptions["prompt"]): readonly GeminiTextContent[] =>
+const promptContents = (
+  prompt: LanguageModel.ProviderOptions["prompt"],
+): readonly GeminiTextContent[] =>
   prompt.content
     .filter((message) => message.role !== "system")
     .map((message) => ({
       role: message.role === "assistant" ? "model" : "user",
-      parts: messageParts(message)
+      parts: messageParts(message),
     }));
 
 const geminiUrl = (model: string, apiKey: string) =>
@@ -127,9 +136,9 @@ const toolParameters = (toolName: string) => {
       return {
         type: "object",
         properties: {
-          name: { type: "string", description: "Skill name to load" }
+          name: { type: "string", description: "Skill name to load" },
         },
-        required: ["name"]
+        required: ["name"],
       };
     case "use_tool":
     case "run_command":
@@ -137,18 +146,21 @@ const toolParameters = (toolName: string) => {
       return {
         type: "object",
         properties: {
-          input: { type: "string", description: "Command input string described by a loaded skill" }
+          input: {
+            type: "string",
+            description: "Command input string described by a loaded skill",
+          },
         },
-        required: ["input"]
+        required: ["input"],
       };
     default:
       return {
         type: "object",
         properties: {
           a: { type: "number", description: "First number" },
-          b: { type: "number", description: "Second number" }
+          b: { type: "number", description: "Second number" },
         },
-        required: ["a", "b"]
+        required: ["a", "b"],
       };
   }
 };
@@ -157,7 +169,7 @@ const toolDeclarations = (tools: LanguageModel.ProviderOptions["tools"]) =>
   tools.map((tool) => ({
     name: tool.name,
     description: tool.description,
-    parameters: toolParameters(tool.name)
+    parameters: toolParameters(tool.name),
   }));
 
 const geminiTools = (tools: LanguageModel.ProviderOptions["tools"]) =>
@@ -171,14 +183,14 @@ const toolChoiceConfig = (options: LanguageModel.ProviderOptions) => {
   if (options.toolChoice === "required") {
     return {
       mode: "ANY",
-      allowedFunctionNames: options.tools.map((tool) => tool.name)
+      allowedFunctionNames: options.tools.map((tool) => tool.name),
     };
   }
 
   if (typeof options.toolChoice === "object" && "tool" in options.toolChoice) {
     return {
       mode: "ANY",
-      allowedFunctionNames: [options.toolChoice.tool]
+      allowedFunctionNames: [options.toolChoice.tool],
     };
   }
 
@@ -186,7 +198,7 @@ const toolChoiceConfig = (options: LanguageModel.ProviderOptions) => {
     return options.toolChoice.mode === "required"
       ? {
           mode: "ANY",
-          allowedFunctionNames: options.toolChoice.oneOf
+          allowedFunctionNames: options.toolChoice.oneOf,
         }
       : { mode: "AUTO" };
   }
@@ -197,32 +209,31 @@ const toolChoiceConfig = (options: LanguageModel.ProviderOptions) => {
 const toolConfig = (options: LanguageModel.ProviderOptions) => {
   const functionCallingConfig = toolChoiceConfig(options);
 
-  return functionCallingConfig === undefined
-    ? undefined
-    : { functionCallingConfig };
+  return functionCallingConfig === undefined ? undefined : { functionCallingConfig };
 };
 
 const requestBody = (options: LanguageModel.ProviderOptions) => ({
   systemInstruction: promptSystemInstruction(options.prompt),
   contents: promptContents(options.prompt),
   tools: geminiTools(options.tools),
-  toolConfig: toolConfig(options)
+  toolConfig: toolConfig(options),
 });
 
 const firstFunctionCall = (parts: ReadonlyArray<GeminiPart>) =>
   parts.find((part) => part.functionCall?.name !== undefined)?.functionCall;
 
-const decodeGeminiResponse = (json: unknown) =>
-  Schema.decodeUnknownSync(GeminiResponse)(json);
+const decodeGeminiResponse = (json: unknown) => Schema.decodeUnknownSync(GeminiResponse)(json);
 
 const toResponseParts = (
   parts: ReadonlyArray<GeminiPart>,
-  tools: LanguageModel.ProviderOptions["tools"]
+  tools: LanguageModel.ProviderOptions["tools"],
 ) => {
   const functionCall = firstFunctionCall(parts);
 
   if (functionCall?.name === undefined) {
-    return parts.flatMap((part) => part.text === undefined ? [] : [Response.makePart("text", { text: part.text })]);
+    return parts.flatMap((part) =>
+      part.text === undefined ? [] : [Response.makePart("text", { text: part.text })],
+    );
   }
 
   const toolNames = new Set(tools.map((tool) => tool.name));
@@ -230,21 +241,23 @@ const toResponseParts = (
   const toolCall = toolNames.has(functionCall.name)
     ? {
         name: functionCall.name,
-        params: functionCall.args ?? {}
+        params: functionCall.args ?? {},
       }
     : toolNames.has("load_skill")
       ? {
           name: "load_skill",
-          params: { name: functionCall.name }
+          params: { name: functionCall.name },
         }
       : {
           name: functionCall.name,
-          params: functionCall.args ?? {}
+          params: functionCall.args ?? {},
         };
 
   if (!toolNames.has(toolCall.name)) {
     const availableTools = tools.map((tool) => tool.name).join(", ");
-    throw new Error(`Invalid tool call "${functionCall.name}". Available tools: ${availableTools}.`);
+    throw new Error(
+      `Invalid tool call "${functionCall.name}". Available tools: ${availableTools}.`,
+    );
   }
 
   return [
@@ -252,8 +265,8 @@ const toResponseParts = (
       id: `call_${crypto.randomUUID()}`,
       name: toolCall.name,
       params: toolCall.params,
-      providerExecuted: false
-    })
+      providerExecuted: false,
+    }),
   ];
 };
 
@@ -266,29 +279,67 @@ export const GeminiLanguageModelLive = Layer.effect(
       generateText: (options) =>
         Effect.tryPromise({
           try: async (signal) => {
+            const body = requestBody(options);
+            console.info("Gemini generateContent request", {
+              model: config.model,
+              contents: body.contents.map((content) => ({
+                role: content.role,
+                parts: content.parts.map((part) =>
+                  "text" in part
+                    ? { type: "text", length: part.text.length }
+                    : {
+                        type: "file",
+                        mimeType: part.inlineData.mimeType,
+                        length: part.inlineData.data.length,
+                      },
+                ),
+              })),
+            });
             const response = await fetch(geminiUrl(config.model, config.apiKey), {
               method: "POST",
               headers: { "content-type": "application/json" },
-              body: JSON.stringify(requestBody(options)),
-              signal
+              body: JSON.stringify(body),
+              signal,
             });
 
             if (!response.ok) {
-              throw new Error(await response.text());
+              const responseText = await response.text();
+              let providerMessage = responseText;
+              try {
+                const parsed = JSON.parse(responseText) as {
+                  error?: { message?: unknown; status?: unknown; code?: unknown };
+                };
+                providerMessage =
+                  typeof parsed.error?.message === "string" ? parsed.error.message : responseText;
+                console.warn("Gemini generateContent failed", {
+                  model: config.model,
+                  status: response.status,
+                  providerStatus: parsed.error?.status,
+                  providerCode: parsed.error?.code,
+                  message: providerMessage,
+                });
+              } catch {
+                console.warn("Gemini generateContent failed", {
+                  model: config.model,
+                  status: response.status,
+                  message: providerMessage.slice(0, 500),
+                });
+              }
+              throw new Error(`Gemini HTTP ${response.status}: ${providerMessage}`);
             }
 
             const json = decodeGeminiResponse(await response.json());
-            return toResponseParts(json.candidates?.[0]?.content?.parts ?? [], options.tools);
+            const parts = json.candidates?.[0]?.content?.parts ?? [];
+            if (parts.length === 0) {
+              throw new Error("Gemini returned an empty response without content parts.");
+            }
+            return toResponseParts(parts, options.tools);
           },
-          catch: (cause) => toAiError(cause instanceof Error ? cause.message : String(cause))
+          catch: (cause) => toAiError(cause instanceof Error ? cause.message : String(cause)),
         }),
-      streamText: () => Stream.empty
+      streamText: () => Stream.empty,
     });
-  })
+  }),
 ).pipe(Layer.orDie);
 
-export const GeminiModel = AiModel.make(
-  "google",
-  defaultModel,
-  GeminiLanguageModelLive
-);
+export const GeminiModel = AiModel.make("google", defaultModel, GeminiLanguageModelLive);

@@ -9,7 +9,7 @@ export const defaultBaseUrl = "https://generativelanguage.googleapis.com/v1beta"
 
 export const fromApiKey = (apiKey: string, baseUrl: string = defaultBaseUrl): GoogleConfig => ({
   apiKey,
-  baseUrl
+  baseUrl,
 });
 
 export const fromEnv = Effect.gen(function* () {

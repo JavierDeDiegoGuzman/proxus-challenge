@@ -12,6 +12,6 @@ export const AgentSkill = {
   }): AgentSkill => ({
     name: spec.name,
     description: spec.description,
-    content: spec.content
-  })
+    content: spec.content,
+  }),
 };
