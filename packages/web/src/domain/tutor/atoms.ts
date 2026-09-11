@@ -5,8 +5,8 @@ import { apiRuntime } from "../../lib/runtime.ts";
 
 export const sendTutorMessageAction = apiRuntime.fn(
   (input: TutorChatRequest) =>
-    ApiClient.use((client) =>
-      client.tutor.chat({ payload: input })
-    ).pipe(Effect.withSpan("tutor.chat", { kind: "client" })),
-  { concurrent: false }
+    ApiClient.use((client) => client.tutor.chat({ payload: input })).pipe(
+      Effect.withSpan("tutor.chat", { kind: "client" }),
+    ),
+  { concurrent: false },
 );

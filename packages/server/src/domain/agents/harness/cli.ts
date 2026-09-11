@@ -1,5 +1,9 @@
 import { Data, Effect } from "effect";
 
+export class CommandFailed extends Data.TaggedError("CommandFailed")<{
+  readonly message: string;
+}> {}
+
 export class TokenizationError extends Data.TaggedError("TokenizationError")<{
   readonly message: string;
 }> {}
@@ -34,6 +38,7 @@ export class UnexpectedArgument extends Data.TaggedError("UnexpectedArgument")<{
 }> {}
 
 export type CliError =
+  | CommandFailed
   | TokenizationError
   | HelpRequested
   | UnknownCommand
@@ -46,7 +51,7 @@ type Pipeable<T> = T & { readonly pipe: <A>(f: (self: Pipeable<T>) => A) => A };
 
 const withPipe = <T extends object>(value: T): Pipeable<T> => {
   const pipeable: Pipeable<T> = Object.assign(value, {
-    pipe: <A>(f: (self: Pipeable<T>) => A): A => f(pipeable)
+    pipe: <A>(f: (self: Pipeable<T>) => A): A => f(pipeable),
   });
   return pipeable;
 };
@@ -79,7 +84,9 @@ interface CommandCommon {
 
 export type NonEmptyReadonlyArray<T> = readonly [T, ...T[]];
 
-export interface GroupCommand<Subcommands extends NonEmptyReadonlyArray<Command> = NonEmptyReadonlyArray<Command>> extends CommandCommon {
+export interface GroupCommand<
+  Subcommands extends NonEmptyReadonlyArray<Command> = NonEmptyReadonlyArray<Command>,
+> extends CommandCommon {
   readonly kind: "group";
   readonly subcommands: Subcommands;
   readonly pipe: <A>(f: (self: GroupCommand<Subcommands>) => A) => A;
@@ -106,96 +113,118 @@ export type Command = GroupCommand | ExecCommand;
 const defaultDescription = "No description";
 
 export const Argument = {
-  string: (name: string): Argument<string> => withPipe({
-    name,
-    description: name,
-    metavar: `<${name}>`,
-    parse: (value) => value === undefined
-      ? Effect.fail(new MissingArgument({ argument: name }))
-      : Effect.succeed(value)
-  }),
-  optionalString: (name: string): Argument<string | undefined> => withPipe({
-    name,
-    description: name,
-    metavar: `[${name}]`,
-    parse: (value) => Effect.succeed(value)
-  }),
-  number: (name: string): Argument<number> => withPipe({
-    name,
-    description: name,
-    metavar: `<${name}:number>`,
-    parse: (value) => Effect.gen(function* () {
-      if (value === undefined) {
-        return yield* new MissingArgument({ argument: name });
-      }
+  string: (name: string): Argument<string> =>
+    withPipe({
+      name,
+      description: name,
+      metavar: `<${name}>`,
+      parse: (value) =>
+        value === undefined
+          ? Effect.fail(new MissingArgument({ argument: name }))
+          : Effect.succeed(value),
+    }),
+  optionalString: (name: string): Argument<string | undefined> =>
+    withPipe({
+      name,
+      description: name,
+      metavar: `[${name}]`,
+      parse: (value) => Effect.succeed(value),
+    }),
+  number: (name: string): Argument<number> =>
+    withPipe({
+      name,
+      description: name,
+      metavar: `<${name}:number>`,
+      parse: (value) =>
+        Effect.gen(function* () {
+          if (value === undefined) {
+            return yield* new MissingArgument({ argument: name });
+          }
 
-      const parsed = Number(value);
-      if (!Number.isFinite(parsed)) {
-        return yield* new InvalidArgument({ argument: name, value, expected: "number" });
-      }
+          const parsed = Number(value);
+          if (!Number.isFinite(parsed)) {
+            return yield* new InvalidArgument({ argument: name, value, expected: "number" });
+          }
 
-      return parsed;
-    })
-  }),
+          return parsed;
+        }),
+    }),
   choice: <const Choices extends readonly [string, ...Array<string>]>(
     name: string,
-    choices: Choices
-  ): Argument<Choices[number]> => withPipe({
-    name,
-    description: name,
-    metavar: `<${name}:${choices.join("|")}>`,
-    parse: (value) => Effect.gen(function* () {
-      if (value === undefined) {
-        return yield* new MissingArgument({ argument: name });
-      }
+    choices: Choices,
+  ): Argument<Choices[number]> =>
+    withPipe({
+      name,
+      description: name,
+      metavar: `<${name}:${choices.join("|")}>`,
+      parse: (value) =>
+        Effect.gen(function* () {
+          if (value === undefined) {
+            return yield* new MissingArgument({ argument: name });
+          }
 
-      if (!choices.includes(value)) {
-        return yield* new InvalidArgument({ argument: name, value, expected: choices.join(" | ") });
-      }
+          if (!choices.includes(value)) {
+            return yield* new InvalidArgument({
+              argument: name,
+              value,
+              expected: choices.join(" | "),
+            });
+          }
 
-      return value;
-    })
-  }),
+          return value;
+        }),
+    }),
   optionalChoice: <const Choices extends readonly [string, ...Array<string>]>(
     name: string,
-    choices: Choices
-  ): Argument<Choices[number] | undefined> => withPipe({
-    name,
-    description: name,
-    metavar: `[${name}:${choices.join("|")}]`,
-    parse: (value) => Effect.gen(function* () {
-      if (value === undefined) {
-        return undefined;
-      }
+    choices: Choices,
+  ): Argument<Choices[number] | undefined> =>
+    withPipe({
+      name,
+      description: name,
+      metavar: `[${name}:${choices.join("|")}]`,
+      parse: (value) =>
+        Effect.gen(function* () {
+          if (value === undefined) {
+            return undefined;
+          }
 
-      if (!choices.includes(value)) {
-        return yield* new InvalidArgument({ argument: name, value, expected: choices.join(" | ") });
-      }
+          if (!choices.includes(value)) {
+            return yield* new InvalidArgument({
+              argument: name,
+              value,
+              expected: choices.join(" | "),
+            });
+          }
 
-      return value;
-    })
-  }),
-  withDescription: (description: string) => <T>(argument: Argument<T>): Argument<T> =>
-    withPipe({ ...argument, description }),
-  withMetavar: (metavar: string) => <T>(argument: Argument<T>): Argument<T> =>
-    withPipe({ ...argument, metavar })
+          return value;
+        }),
+    }),
+  withDescription:
+    (description: string) =>
+    <T>(argument: Argument<T>): Argument<T> =>
+      withPipe({ ...argument, description }),
+  withMetavar:
+    (metavar: string) =>
+    <T>(argument: Argument<T>): Argument<T> =>
+      withPipe({ ...argument, metavar }),
 };
 
 export const Command = {
   group: <const Subcommands extends NonEmptyReadonlyArray<Command>>(
     name: string,
-    subcommands: Subcommands
-  ): GroupCommand<Subcommands> => withPipe({
-    kind: "group" as const,
-    name,
-    description: defaultDescription,
-    examples: [],
-    subcommands
-  }),
+    subcommands: Subcommands,
+  ): GroupCommand<Subcommands> =>
+    withPipe({
+      kind: "group" as const,
+      name,
+      description: defaultDescription,
+      examples: [],
+      subcommands,
+    }),
   exec: <const P extends Params>(
     name: string,
     parameters: P,
-    run: (input: ParamsInput<P>) => Effect.Effect<unknown>
+    run: (input: ParamsInput<P>) => Effect.Effect<unknown, CliError>,
   ): ExecCommand => {
     const usage = parameterUsage(parameters);
     const command: ExecCommandBase = {
@@ -204,22 +233,27 @@ export const Command = {
       description: defaultDescription,
       examples: [],
       usage,
-      execute: (tokens) => Effect.gen(function* () {
-        const input = yield* parseParameters(parameters, tokens);
-        return yield* run(input);
-      })
+      execute: (tokens) =>
+        Effect.gen(function* () {
+          const input = yield* parseParameters(parameters, tokens);
+          return yield* run(input);
+        }),
     };
     return withPipe(command);
   },
-  withDescription: (description: string) => <C extends Command>(command: C): C =>
-    withCommandMetadata(command, { description }),
-  withExamples: (examples: readonly Example[]) => <C extends Command>(command: C): C =>
-    withCommandMetadata(command, { examples })
+  withDescription:
+    (description: string) =>
+    <C extends Command>(command: C): C =>
+      withCommandMetadata(command, { description }),
+  withExamples:
+    (examples: readonly Example[]) =>
+    <C extends Command>(command: C): C =>
+      withCommandMetadata(command, { examples }),
 };
 
 const withCommandMetadata = <C extends Command>(
   command: C,
-  metadata: Partial<Pick<CommandCommon, "description" | "examples">>
+  metadata: Partial<Pick<CommandCommon, "description" | "examples">>,
 ): C => {
   switch (command.kind) {
     case "group":
@@ -243,7 +277,9 @@ export const tokenize = (input: string): Effect.Effect<readonly string[], CliErr
         if (input.slice(index).trim().length === 0) {
           break;
         }
-        return yield* new TokenizationError({ message: `Invalid token near: ${input.slice(index)}` });
+        return yield* new TokenizationError({
+          message: `Invalid token near: ${input.slice(index)}`,
+        });
       }
 
       const [, doubleQuoted, singleQuoted, bare] = match;
@@ -256,13 +292,19 @@ export const tokenize = (input: string): Effect.Effect<readonly string[], CliErr
 
 const unescapeToken = (token: string) => token.replace(/\\(["'\\])/g, "$1");
 
-export const execute = (roots: readonly Command[], input: string): Effect.Effect<unknown, CliError> =>
+export const execute = (
+  roots: readonly Command[],
+  input: string,
+): Effect.Effect<unknown, CliError> =>
   Effect.gen(function* () {
     const tokens = yield* tokenize(input);
     return yield* executeTokens(roots, tokens);
   });
 
-export const executeTokens = (roots: readonly Command[], tokens: readonly string[]): Effect.Effect<unknown, CliError> =>
+export const executeTokens = (
+  roots: readonly Command[],
+  tokens: readonly string[],
+): Effect.Effect<unknown, CliError> =>
   Effect.gen(function* () {
     const [rootName, ...rest] = tokens;
 
@@ -278,7 +320,11 @@ export const executeTokens = (roots: readonly Command[], tokens: readonly string
     return yield* executeCommand(command, rest, command.name);
   });
 
-const executeCommand = (command: Command, tokens: readonly string[], path: string): Effect.Effect<unknown, CliError> =>
+const executeCommand = (
+  command: Command,
+  tokens: readonly string[],
+  path: string,
+): Effect.Effect<unknown, CliError> =>
   Effect.gen(function* () {
     if (tokens[0] === "help") {
       return yield* new HelpRequested({ help: commandHelp(command, path) });
@@ -296,7 +342,7 @@ const executeCommand = (command: Command, tokens: readonly string[], path: strin
           return yield* new UnknownSubcommand({
             command: path,
             subcommand: subcommandName,
-            help: commandHelp(command, path)
+            help: commandHelp(command, path),
           });
         }
 
@@ -310,7 +356,10 @@ const executeCommand = (command: Command, tokens: readonly string[], path: strin
     }
   });
 
-const parseParameters = <P extends Params>(parameters: P, tokens: readonly string[]): Effect.Effect<ParamsInput<P>, CliError> =>
+const parseParameters = <P extends Params>(
+  parameters: P,
+  tokens: readonly string[],
+): Effect.Effect<ParamsInput<P>, CliError> =>
   Effect.gen(function* () {
     const keys = Object.keys(parameters) as Array<keyof P>;
 
@@ -323,7 +372,9 @@ const parseParameters = <P extends Params>(parameters: P, tokens: readonly strin
       const key = keys[index];
       const argument = key === undefined ? undefined : parameters[key];
       if (key === undefined || argument === undefined) {
-        return yield* new TokenizationError({ message: `Missing parameter definition at index ${index}` });
+        return yield* new TokenizationError({
+          message: `Missing parameter definition at index ${index}`,
+        });
       }
       values[key] = yield* argument.parse(tokens[index]);
     }
@@ -335,11 +386,13 @@ const parameterUsage = (parameters: Params): readonly ParameterUsage[] =>
   Object.values(parameters).map((argument) => ({
     name: argument.name,
     description: argument.description,
-    metavar: argument.metavar
+    metavar: argument.metavar,
   }));
 
 export const renderError = (error: CliError) => {
   switch (error._tag) {
+    case "CommandFailed":
+      return error.message;
     case "TokenizationError":
       return error.message;
     case "HelpRequested":
@@ -357,7 +410,8 @@ export const renderError = (error: CliError) => {
   }
 };
 
-const rootHelp = (roots: readonly Command[]) => `Available commands:\n${roots.map((command) => `- ${command.name}: ${command.description}`).join("\n")}`;
+const rootHelp = (roots: readonly Command[]) =>
+  `Available commands:\n${roots.map((command) => `- ${command.name}: ${command.description}`).join("\n")}`;
 
 const commandHelp = (command: Command, path: string) => {
   switch (command.kind) {
@@ -369,21 +423,24 @@ const commandHelp = (command: Command, path: string) => {
 };
 
 const groupHelp = (command: GroupCommand, path: string) => {
-  const examples = command.examples.length === 0
-    ? ""
-    : `\n\nExamples:\n${command.examples.map((example) => `- ${example.command}: ${example.description}`).join("\n")}`;
+  const examples =
+    command.examples.length === 0
+      ? ""
+      : `\n\nExamples:\n${command.examples.map((example) => `- ${example.command}: ${example.description}`).join("\n")}`;
 
   return `Usage:\n  ${path} <command>\n\n${command.description}\n\nSubcommands:\n${command.subcommands.map((child) => `- ${child.name}: ${child.description}`).join("\n")}${examples}`;
 };
 
 const execHelp = (command: ExecCommand, path: string) => {
   const usageArgs = command.usage.map((argument) => argument.metavar).join(" ");
-  const args = command.usage.length === 0
-    ? ""
-    : `\n\nArguments:\n${command.usage.map((argument) => `${argument.metavar}: ${argument.description}`).join("\n")}`;
-  const examples = command.examples.length === 0
-    ? ""
-    : `\n\nExamples:\n${command.examples.map((example) => `- ${example.command}: ${example.description}`).join("\n")}`;
+  const args =
+    command.usage.length === 0
+      ? ""
+      : `\n\nArguments:\n${command.usage.map((argument) => `${argument.metavar}: ${argument.description}`).join("\n")}`;
+  const examples =
+    command.examples.length === 0
+      ? ""
+      : `\n\nExamples:\n${command.examples.map((example) => `- ${example.command}: ${example.description}`).join("\n")}`;
 
   return `Usage:\n  ${path}${usageArgs.length === 0 ? "" : ` ${usageArgs}`}\n\n${command.description}${args}${examples}`;
 };

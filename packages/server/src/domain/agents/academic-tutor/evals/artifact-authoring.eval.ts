@@ -14,13 +14,13 @@ import {
   type CreateArtifactInput,
   type ListArtifactsInput,
   type SubmitAttemptInput,
-  gradeAttempt
+  gradeAttempt,
 } from "../../../artifacts/artifact.ts";
 import {
   MaterialNotFound,
   MaterialRepository,
   type MaterialPageImages,
-  type PdfMaterial
+  type PdfMaterial,
 } from "../../../materials/material.ts";
 
 const EvalId = Schema.String;
@@ -29,23 +29,20 @@ const EvalCaseId = Schema.String;
 const ArtifactKind = Schema.Union([
   Schema.Literal("note"),
   Schema.Literal("quiz"),
-  Schema.Literal("test")
+  Schema.Literal("test"),
 ]);
 
-const CriterionStatus = Schema.Union([
-  Schema.Literal("passed"),
-  Schema.Literal("failed")
-]);
+const CriterionStatus = Schema.Union([Schema.Literal("passed"), Schema.Literal("failed")]);
 
 const ArtifactAuthoringExpected = Schema.Struct({
   artifactKind: ArtifactKind,
-  questionCount: Schema.optional(Schema.Number)
+  questionCount: Schema.optional(Schema.Number),
 });
 type ArtifactAuthoringExpected = typeof ArtifactAuthoringExpected.Type;
 
 const MaterialPageFixture = Schema.Struct({
   page: Schema.Number,
-  text: Schema.String
+  text: Schema.String,
 });
 type MaterialPageFixture = typeof MaterialPageFixture.Type;
 
@@ -54,7 +51,7 @@ const MaterialFixture = Schema.Struct({
   title: Schema.String,
   fileName: Schema.String,
   uploadedAt: Schema.String,
-  pages: Schema.Array(MaterialPageFixture)
+  pages: Schema.Array(MaterialPageFixture),
 });
 type MaterialFixture = typeof MaterialFixture.Type;
 
@@ -63,14 +60,14 @@ const ArtifactAuthoringEvalCase = Schema.Struct({
   input: Schema.String,
   expected: ArtifactAuthoringExpected,
   materials: Schema.optional(Schema.Array(MaterialFixture)),
-  maxSteps: Schema.optional(Schema.Number)
+  maxSteps: Schema.optional(Schema.Number),
 });
 type ArtifactAuthoringEvalCase = typeof ArtifactAuthoringEvalCase.Type;
 
 const ArtifactAuthoringEvalDataset = Schema.Struct({
   id: EvalId,
   description: Schema.String,
-  cases: Schema.Array(ArtifactAuthoringEvalCase)
+  cases: Schema.Array(ArtifactAuthoringEvalCase),
 });
 type ArtifactAuthoringEvalDataset = typeof ArtifactAuthoringEvalDataset.Type;
 
@@ -78,7 +75,7 @@ const CriterionResult = Schema.Struct({
   id: Schema.String,
   status: CriterionStatus,
   message: Schema.String,
-  details: Schema.optional(Schema.Unknown)
+  details: Schema.optional(Schema.Unknown),
 });
 type CriterionResult = typeof CriterionResult.Type;
 
@@ -87,7 +84,7 @@ const EvalCaseReport = Schema.Struct({
   caseId: Schema.String,
   status: CriterionStatus,
   output: Schema.String,
-  criteria: Schema.Array(CriterionResult)
+  criteria: Schema.Array(CriterionResult),
 });
 type EvalCaseReport = typeof EvalCaseReport.Type;
 
@@ -100,7 +97,9 @@ type EvalCaseContext = {
 
 type AcceptanceCriterion = {
   readonly id: string;
-  readonly evaluate: (context: EvalCaseContext) => Effect.Effect<CriterionResult, never, ArtifactRepositoryTestRef>;
+  readonly evaluate: (
+    context: EvalCaseContext,
+  ) => Effect.Effect<CriterionResult, never, ArtifactRepositoryTestRef>;
 };
 
 interface ArtifactRepositoryState {
@@ -110,17 +109,18 @@ interface ArtifactRepositoryState {
   readonly nextAttemptId: number;
 }
 
-class ArtifactRepositoryTestRef extends Context.Service<ArtifactRepositoryTestRef, Ref.Ref<ArtifactRepositoryState>>()(
-  "@proxus/server/evals/ArtifactRepositoryTestRef"
-) {
+class ArtifactRepositoryTestRef extends Context.Service<
+  ArtifactRepositoryTestRef,
+  Ref.Ref<ArtifactRepositoryState>
+>()("@proxus/server/evals/ArtifactRepositoryTestRef") {
   static readonly layer = Layer.effect(
     ArtifactRepositoryTestRef,
     Ref.make<ArtifactRepositoryState>({
       artifacts: [],
       attempts: [],
       nextArtifactId: 1,
-      nextAttemptId: 1
-    })
+      nextAttemptId: 1,
+    }),
   );
 }
 
@@ -129,11 +129,13 @@ const InMemoryArtifactRepository = Layer.effect(
   Effect.gen(function* () {
     const ref = yield* ArtifactRepositoryTestRef;
 
-    const createArtifact = (input: CreateArtifactInput): Effect.Effect<Artifact, ArtifactRepositoryError> =>
+    const createArtifact = (
+      input: CreateArtifactInput,
+    ): Effect.Effect<Artifact, ArtifactRepositoryError> =>
       Ref.modify(ref, (state) => {
         const artifact = {
           ...input,
-          id: `artifact-${state.nextArtifactId}`
+          id: `artifact-${state.nextArtifactId}`,
         } as Artifact;
 
         return [
@@ -141,15 +143,18 @@ const InMemoryArtifactRepository = Layer.effect(
           {
             ...state,
             artifacts: [...state.artifacts, artifact],
-            nextArtifactId: state.nextArtifactId + 1
-          }
+            nextArtifactId: state.nextArtifactId + 1,
+          },
         ];
       });
 
     const saveArtifact = (artifact: Artifact): Effect.Effect<void, ArtifactRepositoryError> =>
       Ref.update(ref, (state) => ({
         ...state,
-        artifacts: [...state.artifacts.filter((candidate) => candidate.id !== artifact.id), artifact]
+        artifacts: [
+          ...state.artifacts.filter((candidate) => candidate.id !== artifact.id),
+          artifact,
+        ],
       }));
 
     const getArtifact = (id: string): Effect.Effect<Artifact, ArtifactRepositoryError> =>
@@ -159,33 +164,40 @@ const InMemoryArtifactRepository = Layer.effect(
           return artifact === undefined
             ? Effect.fail(new ArtifactNotFound({ artifactId: id }))
             : Effect.succeed(artifact);
-        })
+        }),
       );
 
-    const listArtifacts = (input?: ListArtifactsInput): Effect.Effect<readonly Artifact[], ArtifactRepositoryError> =>
+    const listArtifacts = (
+      input?: ListArtifactsInput,
+    ): Effect.Effect<readonly Artifact[], ArtifactRepositoryError> =>
       Ref.get(ref).pipe(
-        Effect.map((state) => input?.kind === undefined
-          ? state.artifacts
-          : state.artifacts.filter((artifact) => artifact.kind === input.kind)
-        )
+        Effect.map((state) =>
+          input?.kind === undefined
+            ? state.artifacts
+            : state.artifacts.filter((artifact) => artifact.kind === input.kind),
+        ),
       );
 
-    const submitAttempt = (input: SubmitAttemptInput): Effect.Effect<ArtifactAttempt, ArtifactRepositoryError> =>
+    const submitAttempt = (
+      input: SubmitAttemptInput,
+    ): Effect.Effect<ArtifactAttempt, ArtifactRepositoryError> =>
       getArtifact(input.artifactId).pipe(
         Effect.andThen((artifact) => {
           if (artifact.kind !== input.artifactKind) {
-            return Effect.fail(new ArtifactTypeMismatch({
-              artifactId: artifact.id,
-              expected: input.artifactKind,
-              actual: artifact.kind
-            }));
+            return Effect.fail(
+              new ArtifactTypeMismatch({
+                artifactId: artifact.id,
+                expected: input.artifactKind,
+                actual: artifact.kind,
+              }),
+            );
           }
 
           return Ref.modify(ref, (state) => {
             const attempt = {
               ...input,
               id: `attempt-${state.nextAttemptId}`,
-              status: "ungraded" as const
+              status: "ungraded" as const,
             } as ArtifactAttempt;
 
             return [
@@ -193,17 +205,17 @@ const InMemoryArtifactRepository = Layer.effect(
               {
                 ...state,
                 attempts: [...state.attempts, attempt],
-                nextAttemptId: state.nextAttemptId + 1
-              }
+                nextAttemptId: state.nextAttemptId + 1,
+              },
             ];
           });
-        })
+        }),
       );
 
     const saveAttempt = (attempt: ArtifactAttempt): Effect.Effect<void, ArtifactRepositoryError> =>
       Ref.update(ref, (state) => ({
         ...state,
-        attempts: [...state.attempts.filter((candidate) => candidate.id !== attempt.id), attempt]
+        attempts: [...state.attempts.filter((candidate) => candidate.id !== attempt.id), attempt],
       }));
 
     const getAttempt = (id: string): Effect.Effect<ArtifactAttempt, ArtifactRepositoryError> =>
@@ -213,23 +225,32 @@ const InMemoryArtifactRepository = Layer.effect(
           return attempt === undefined
             ? Effect.fail(new AttemptNotFound({ attemptId: id }))
             : Effect.succeed(attempt);
-        })
+        }),
       );
 
-    const listAttempts = (artifactId?: string): Effect.Effect<readonly ArtifactAttempt[], ArtifactRepositoryError> =>
+    const listAttempts = (
+      artifactId?: string,
+    ): Effect.Effect<readonly ArtifactAttempt[], ArtifactRepositoryError> =>
       Ref.get(ref).pipe(
-        Effect.map((state) => artifactId === undefined
-          ? state.attempts
-          : state.attempts.filter((attempt) => attempt.artifactId === artifactId)
-        )
+        Effect.map((state) =>
+          artifactId === undefined
+            ? state.attempts
+            : state.attempts.filter((attempt) => attempt.artifactId === artifactId),
+        ),
       );
 
-    const gradeSavedAttempt = (attemptId: string): Effect.Effect<ArtifactAttempt, ArtifactRepositoryError> =>
+    const gradeSavedAttempt = (
+      attemptId: string,
+    ): Effect.Effect<ArtifactAttempt, ArtifactRepositoryError> =>
       getAttempt(attemptId).pipe(
-        Effect.andThen((attempt) => getArtifact(attempt.artifactId).pipe(
-          Effect.andThen((artifact) => gradeAttempt(artifact, attempt)),
-          Effect.andThen((gradedAttempt) => saveAttempt(gradedAttempt).pipe(Effect.as(gradedAttempt)))
-        ))
+        Effect.andThen((attempt) =>
+          getArtifact(attempt.artifactId).pipe(
+            Effect.andThen((artifact) => gradeAttempt(artifact, attempt)),
+            Effect.andThen((gradedAttempt) =>
+              saveAttempt(gradedAttempt).pipe(Effect.as(gradedAttempt)),
+            ),
+          ),
+        ),
       );
 
     return ArtifactRepository.of({
@@ -241,120 +262,154 @@ const InMemoryArtifactRepository = Layer.effect(
       saveAttempt,
       getAttempt,
       listAttempts,
-      gradeAttempt: gradeSavedAttempt
+      gradeAttempt: gradeSavedAttempt,
     });
-  })
+  }),
 ).pipe(Layer.provideMerge(ArtifactRepositoryTestRef.layer));
 
-const makeMaterialRepository = (materials: readonly MaterialFixture[]) => MaterialRepository.of({
-  list: () => Effect.succeed(materials.map(toPdfMaterial)),
-  get: (id) => {
-    const material = materials.find((candidate) => candidate.id === id);
-    return material === undefined
-      ? Effect.fail(new MaterialNotFound({ materialId: id }))
-      : Effect.succeed(toPdfMaterial(material));
-  },
-  renderPages: (id, pages) => {
-    const material = materials.find((candidate) => candidate.id === id);
-    if (material === undefined) {
-      return Effect.fail(new MaterialNotFound({ materialId: id }));
-    }
+const makeMaterialRepository = (materials: readonly MaterialFixture[]) =>
+  MaterialRepository.of({
+    list: () => Effect.succeed(materials.map(toPdfMaterial)),
+    get: (id) => {
+      const material = materials.find((candidate) => candidate.id === id);
+      return material === undefined
+        ? Effect.fail(new MaterialNotFound({ materialId: id }))
+        : Effect.succeed(toPdfMaterial(material));
+    },
+    remove: (id) => {
+      const material = materials.find((candidate) => candidate.id === id);
+      return material === undefined
+        ? Effect.fail(new MaterialNotFound({ materialId: id }))
+        : Effect.succeed(toPdfMaterial(material));
+    },
+    renderPages: (id, pages) => {
+      const material = materials.find((candidate) => candidate.id === id);
+      if (material === undefined) {
+        return Effect.fail(new MaterialNotFound({ materialId: id }));
+      }
 
-    const renderedPages = pages.map((page) => {
-      const fixturePage = material.pages.find((candidate) => candidate.page === page);
-      return {
-        page,
-        mediaType: "image/png" as const,
-        data: `data:image/png;base64,${btoa(fixturePage?.text ?? `Page ${page}`)}`
-      };
-    });
+      const renderedPages = pages.map((page) => {
+        const fixturePage = material.pages.find((candidate) => candidate.page === page);
+        return {
+          page,
+          mediaType: "image/png" as const,
+          data: `data:image/png;base64,${btoa(fixturePage?.text ?? `Page ${page}`)}`,
+        };
+      });
 
-    return Effect.succeed<MaterialPageImages>({
-      type: "material-page-images",
-      material: toPdfMaterial(material),
-      pages: renderedPages
-    });
-  }
-});
+      return Effect.succeed<MaterialPageImages>({
+        type: "material-page-images",
+        material: toPdfMaterial(material),
+        pages: renderedPages,
+      });
+    },
+  });
 
 const toPdfMaterial = (material: MaterialFixture): PdfMaterial => ({
   id: material.id,
   title: material.title,
   fileName: material.fileName,
   pageCount: material.pages.length,
-  uploadedAt: material.uploadedAt
+  uploadedAt: material.uploadedAt,
 });
 
-const makeEvalLayer = (testCase: ArtifactAuthoringEvalCase) => Layer.mergeAll(
-  InMemoryArtifactRepository,
-  Layer.succeed(MaterialRepository, makeMaterialRepository(testCase.materials ?? [])),
-  GeminiModel
-);
+const makeEvalLayer = (testCase: ArtifactAuthoringEvalCase) =>
+  Layer.mergeAll(
+    InMemoryArtifactRepository,
+    Layer.succeed(MaterialRepository, makeMaterialRepository(testCase.materials ?? [])),
+    GeminiModel,
+  );
 
 const shouldCreateExpectedArtifact = (): AcceptanceCriterion => ({
   id: "should-create-expected-artifact",
-  evaluate: (context) => Effect.gen(function* () {
-    const ref = yield* ArtifactRepositoryTestRef;
-    const state = yield* Ref.get(ref);
-    const artifact = state.artifacts.at(-1);
-    const expected = context.case.expected;
+  evaluate: (context) =>
+    Effect.gen(function* () {
+      const ref = yield* ArtifactRepositoryTestRef;
+      const state = yield* Ref.get(ref);
+      const artifact = state.artifacts.at(-1);
+      const expected = context.case.expected;
 
-    if (artifact === undefined) {
-      return failed("should-create-expected-artifact", "Expected an artifact to be created.", { artifacts: state.artifacts });
-    }
-
-    if (artifact.kind !== expected.artifactKind) {
-      return failed("should-create-expected-artifact", `Expected ${expected.artifactKind}, got ${artifact.kind}.`, artifact);
-    }
-
-    if (expected.questionCount !== undefined) {
-      if (artifact.kind === "note") {
-        return failed("should-create-expected-artifact", "Expected questionCount but created a note.", artifact);
+      if (artifact === undefined) {
+        return failed("should-create-expected-artifact", "Expected an artifact to be created.", {
+          artifacts: state.artifacts,
+        });
       }
 
-      if (artifact.questions.length !== expected.questionCount) {
+      if (artifact.kind !== expected.artifactKind) {
         return failed(
           "should-create-expected-artifact",
-          `Expected ${expected.questionCount} questions, got ${artifact.questions.length}.`,
-          artifact
+          `Expected ${expected.artifactKind}, got ${artifact.kind}.`,
+          artifact,
         );
       }
-    }
 
-    return passed("should-create-expected-artifact", `Created expected ${artifact.kind} artifact ${artifact.id}.`, artifact);
-  })
+      if (expected.questionCount !== undefined) {
+        if (artifact.kind === "note") {
+          return failed(
+            "should-create-expected-artifact",
+            "Expected questionCount but created a note.",
+            artifact,
+          );
+        }
+
+        if (artifact.questions.length !== expected.questionCount) {
+          return failed(
+            "should-create-expected-artifact",
+            `Expected ${expected.questionCount} questions, got ${artifact.questions.length}.`,
+            artifact,
+          );
+        }
+      }
+
+      return passed(
+        "should-create-expected-artifact",
+        `Created expected ${artifact.kind} artifact ${artifact.id}.`,
+        artifact,
+      );
+    }),
 });
 
 const shouldMentionCreatedArtifact = (): AcceptanceCriterion => ({
   id: "should-mention-created-artifact",
-  evaluate: (context) => Effect.gen(function* () {
-    const ref = yield* ArtifactRepositoryTestRef;
-    const state = yield* Ref.get(ref);
-    const artifact = state.artifacts.at(-1);
+  evaluate: (context) =>
+    Effect.gen(function* () {
+      const ref = yield* ArtifactRepositoryTestRef;
+      const state = yield* Ref.get(ref);
+      const artifact = state.artifacts.at(-1);
 
-    if (artifact === undefined) {
-      return failed("should-mention-created-artifact", "No artifact was created, so the final answer cannot mention it.");
-    }
+      if (artifact === undefined) {
+        return failed(
+          "should-mention-created-artifact",
+          "No artifact was created, so the final answer cannot mention it.",
+        );
+      }
 
-    const output = context.output.toLocaleLowerCase();
-    const mentionsId = output.includes(artifact.id.toLocaleLowerCase());
-    const mentionsCreation = /cread|created|he creado|i created|artifact|artefact/.test(output);
+      const output = context.output.toLocaleLowerCase();
+      const mentionsId = output.includes(artifact.id.toLocaleLowerCase());
+      const mentionsCreation = /cread|created|he creado|i created|artifact|artefact/.test(output);
 
-    return mentionsId || mentionsCreation
-      ? passed("should-mention-created-artifact", "Final answer mentions the created artifact.")
-      : failed("should-mention-created-artifact", "Final answer did not mention the created artifact.", { output: context.output, artifact });
-  })
+      return mentionsId || mentionsCreation
+        ? passed("should-mention-created-artifact", "Final answer mentions the created artifact.")
+        : failed(
+            "should-mention-created-artifact",
+            "Final answer did not mention the created artifact.",
+            { output: context.output, artifact },
+          );
+    }),
 });
 
 const shouldNotHaveToolFailures = (): AcceptanceCriterion => ({
   id: "should-not-have-tool-failures",
   evaluate: (context) => {
-    const failures = context.messages.filter((message) => message.role === "tool-result" && message.isFailure);
-    return Effect.succeed(failures.length === 0
-      ? passed("should-not-have-tool-failures", "No tool failures were produced.")
-      : failed("should-not-have-tool-failures", "Expected no tool failures.", failures)
+    const failures = context.messages.filter(
+      (message) => message.role === "tool-result" && message.isFailure,
     );
-  }
+    return Effect.succeed(
+      failures.length === 0
+        ? passed("should-not-have-tool-failures", "No tool failures were produced.")
+        : failed("should-not-have-tool-failures", "Expected no tool failures.", failures),
+    );
+  },
 });
 
 const passed = (id: string, message: string, details?: unknown): CriterionResult =>
@@ -365,82 +420,94 @@ const failed = (id: string, message: string, details?: unknown): CriterionResult
 
 const dataset = ArtifactAuthoringEvalDataset.make({
   id: "academic-tutor.artifact-authoring",
-  description: "The tutor creates valid note, quiz, and test artifacts when the user asks for academic practice material.",
+  description:
+    "The tutor creates valid note, quiz, and test artifacts when the user asks for academic practice material.",
   cases: [
     {
       id: "creates-note",
-      input: "Crea una nota breve sobre la regla de la potencia. Usa el comando artifacts create para persistirla. Mantén el markdown en una sola frase simple, sin fórmulas LaTeX, sin comillas y sin saltos de línea.",
+      input:
+        "Crea una nota breve sobre la regla de la potencia. Usa el comando artifacts create para persistirla. Mantén el markdown en una sola frase simple, sin fórmulas LaTeX, sin comillas y sin saltos de línea.",
       expected: { artifactKind: "note" },
-      maxSteps: 8
+      maxSteps: 8,
     },
     {
       id: "creates-quiz",
-      input: "Crea un quiz de 3 preguntas sobre derivadas. Usa preguntas true-false o multiple-choice y persiste el quiz con artifacts create.",
+      input:
+        "Crea un quiz de 3 preguntas sobre derivadas. Usa preguntas true-false o multiple-choice y persiste el quiz con artifacts create.",
       expected: { artifactKind: "quiz", questionCount: 3 },
-      maxSteps: 8
+      maxSteps: 8,
     },
     {
       id: "creates-test",
       input: "Crea un test de 2 preguntas sobre límites. Persiste el test con artifacts create.",
       expected: { artifactKind: "test", questionCount: 2 },
-      maxSteps: 8
-    }
-  ]
+      maxSteps: 8,
+    },
+  ],
 });
 
 const criteria = [
   shouldCreateExpectedArtifact(),
   shouldMentionCreatedArtifact(),
-  shouldNotHaveToolFailures()
+  shouldNotHaveToolFailures(),
 ] as const;
 
 const runEvalCase = (
   evalDataset: ArtifactAuthoringEvalDataset,
-  testCase: ArtifactAuthoringEvalCase
-) => Effect.gen(function* () {
-  const materialRepository = yield* MaterialRepository;
-  const artifactRepository = yield* ArtifactRepository;
-  const harness = makeAcademicTutorHarness(materialRepository, artifactRepository);
-  const session = AgentSession.make(harness);
-  const result = yield* session.run({
-    input: testCase.input,
-    maxSteps: testCase.maxSteps ?? 8
-  }).pipe(Effect.provide(harness.layer));
+  testCase: ArtifactAuthoringEvalCase,
+) =>
+  Effect.gen(function* () {
+    const materialRepository = yield* MaterialRepository;
+    const artifactRepository = yield* ArtifactRepository;
+    const harness = makeAcademicTutorHarness(materialRepository, artifactRepository);
+    const session = AgentSession.make(harness);
+    const result = yield* session
+      .run({
+        input: testCase.input,
+        maxSteps: testCase.maxSteps ?? 8,
+      })
+      .pipe(Effect.provide(harness.layer));
 
-  const context: EvalCaseContext = {
-    dataset: evalDataset,
-    case: testCase,
-    output: result.output,
-    messages: result.messages
-  };
+    const context: EvalCaseContext = {
+      dataset: evalDataset,
+      case: testCase,
+      output: result.output,
+      messages: result.messages,
+    };
 
-  const criterionResults = yield* Effect.all(
-    criteria.map((criterion) => criterion.evaluate(context)),
-    { concurrency: 1 }
-  );
-  const status = criterionResults.every((criterion) => criterion.status === "passed") ? "passed" : "failed";
-
-  return EvalCaseReport.make({
-    evalId: evalDataset.id,
-    caseId: testCase.id,
-    status,
-    output: result.output,
-    criteria: criterionResults
-  });
-});
-
-const runDataset = (evalDataset: ArtifactAuthoringEvalDataset) => Effect.gen(function* () {
-  const reports: EvalCaseReport[] = [];
-
-  for (const testCase of evalDataset.cases) {
-    const report = yield* runEvalCase(evalDataset, testCase).pipe(
-      Effect.provide(makeEvalLayer(testCase))
+    const criterionResults = yield* Effect.all(
+      criteria.map((criterion) => criterion.evaluate(context)),
+      { concurrency: 1 },
     );
-    reports.push(report);
-  }
+    const status = criterionResults.every((criterion) => criterion.status === "passed")
+      ? "passed"
+      : "failed";
 
-  return reports;
-});
+    return EvalCaseReport.make({
+      evalId: evalDataset.id,
+      caseId: testCase.id,
+      status,
+      output: result.output,
+      criteria: criterionResults,
+    });
+  });
+
+const runDataset = (evalDataset: ArtifactAuthoringEvalDataset) =>
+  Effect.gen(function* () {
+    const reports: EvalCaseReport[] = [];
+    const configuredDelay = Number(process.env.PROXUS_EVAL_CASE_DELAY_MS ?? "0");
+    const caseDelay = Number.isFinite(configuredDelay) && configuredDelay > 0 ? configuredDelay : 0;
+
+    for (const [index, testCase] of evalDataset.cases.entries()) {
+      if (index > 0 && caseDelay > 0) yield* Effect.sleep(caseDelay);
+      const report = yield* runEvalCase(evalDataset, testCase).pipe(
+        Effect.provide(makeEvalLayer(testCase)),
+      );
+      reports.push(report);
+    }
+
+    return reports;
+  });
 
 const formatReport = (reports: readonly EvalCaseReport[]) => {
   const lines: string[] = [dataset.id];
@@ -448,9 +515,13 @@ const formatReport = (reports: readonly EvalCaseReport[]) => {
   for (const report of reports) {
     lines.push(`  ${report.status === "passed" ? "✓" : "✗"} ${report.caseId}`);
     for (const criterion of report.criteria) {
-      lines.push(`    ${criterion.status === "passed" ? "✓" : "✗"} ${criterion.id}: ${criterion.message}`);
+      lines.push(
+        `    ${criterion.status === "passed" ? "✓" : "✗"} ${criterion.id}: ${criterion.message}`,
+      );
       if (criterion.status === "failed" && criterion.details !== undefined) {
-        lines.push(`      ${JSON.stringify(criterion.details, null, 2).split("\n").join("\n      ")}`);
+        lines.push(
+          `      ${JSON.stringify(criterion.details, null, 2).split("\n").join("\n      ")}`,
+        );
       }
     }
   }
@@ -462,10 +533,11 @@ class ArtifactAuthoringEvalFailed extends Data.TaggedError("ArtifactAuthoringEva
 
 export const artifactAuthoringEval = runDataset(dataset).pipe(
   Effect.tap((reports) => Console.log(formatReport(reports))),
-  Effect.andThen((reports) => reports.some((report) => report.status === "failed")
-    ? Effect.fail(new ArtifactAuthoringEvalFailed())
-    : Effect.succeed(reports)
-  )
+  Effect.andThen((reports) =>
+    reports.some((report) => report.status === "failed")
+      ? Effect.fail(new ArtifactAuthoringEvalFailed())
+      : Effect.succeed(reports),
+  ),
 );
 
 if (import.meta.main) {

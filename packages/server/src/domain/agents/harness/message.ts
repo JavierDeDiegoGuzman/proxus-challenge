@@ -1,8 +1,4 @@
-export type AgentMessage =
-  | UserMessage
-  | AssistantMessage
-  | ToolCallMessage
-  | ToolResultMessage;
+export type AgentMessage = UserMessage | AssistantMessage | ToolCallMessage | ToolResultMessage;
 
 export interface UserMessage {
   readonly role: "user";
@@ -30,21 +26,21 @@ export interface ToolResultMessage {
 export const AgentMessage = {
   user: (content: string): UserMessage => ({
     role: "user",
-    content
+    content,
   }),
   assistant: (content: string): AssistantMessage => ({
     role: "assistant",
-    content
+    content,
   }),
   toolCall: (name: string, input: unknown): ToolCallMessage => ({
     role: "tool-call",
     name,
-    input
+    input,
   }),
   toolResult: (name: string, result: unknown, isFailure: boolean): ToolResultMessage => ({
     role: "tool-result",
     name,
     result,
-    isFailure
-  })
+    isFailure,
+  }),
 };

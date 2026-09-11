@@ -19,19 +19,23 @@ export interface AppendMessagesInput {
 
 export class SessionAlreadyExists extends Data.TaggedError("SessionAlreadyExists")<{
   readonly sessionId: string;
-}> { }
+}> {}
 
 export class SessionNotFound extends Data.TaggedError("SessionNotFound")<{
   readonly sessionId: string;
-}> { }
+}> {}
 
-export class SessionRepositoryStorageError extends Data.TaggedError("SessionRepositoryStorageError")<{
+export class SessionRepositoryStorageError extends Data.TaggedError(
+  "SessionRepositoryStorageError",
+)<{
   readonly reason: unknown;
-}> { }
+}> {}
 
-export class SessionRepositorySerializationError extends Data.TaggedError("SessionRepositorySerializationError")<{
+export class SessionRepositorySerializationError extends Data.TaggedError(
+  "SessionRepositorySerializationError",
+)<{
   readonly reason: unknown;
-}> { }
+}> {}
 
 export type SessionRepositoryError =
   | SessionAlreadyExists
@@ -41,16 +45,16 @@ export type SessionRepositoryError =
 
 export interface SessionRepository {
   readonly getSession: (
-    id: string
+    id: string,
   ) => Effect.Effect<StoredAgentSession, SessionRepositoryError | SessionNotFound>;
   readonly makeSession: (
-    input: MakeSessionInput
+    input: MakeSessionInput,
   ) => Effect.Effect<StoredAgentSession, SessionRepositoryError>;
   readonly appendMessages: (
-    input: AppendMessagesInput
+    input: AppendMessagesInput,
   ) => Effect.Effect<void, SessionRepositoryError>;
 }
 
 export const SessionRepository = Context.Service<SessionRepository>(
-  "@proxus/server/agents/SessionRepository"
+  "@proxus/server/agents/SessionRepository",
 );

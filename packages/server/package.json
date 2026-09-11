@@ -5,17 +5,23 @@
   "type": "module",
   "main": "./src/index.ts",
   "scripts": {
+    "test": "node --import tsx --test tests/*.test.ts",
+    "test:typecheck": "tsc -p tsconfig.tests.json --noEmit",
+    "test:manual": "node --import tsx tests/manual-server.ts",
+    "seed:synthetic-material": "node scripts/seed-synthetic-material.mjs",
     "agent:sum": "node --env-file=../../.env --import tsx src/domain/agents/index.ts",
     "agent:math": "node --env-file=../../.env --import tsx src/domain/agents/math.ts",
     "agent:tutor": "node --env-file=../../.env --import tsx src/domain/agents/academic-tutor.ts",
     "dev": "node --env-file=../../.env --import tsx src/index.ts",
     "eval:tutor:artifact-authoring": "node --env-file=../../.env --import tsx src/domain/agents/academic-tutor/evals/artifact-authoring.eval.ts",
+    "eval:study-behavior": "node --env-file=../../.env --import tsx src/domain/agents/academic-tutor/evals/study-behavior.eval.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@effect/ai-google": "workspace:*",
     "@effect/platform-node": "4.0.0-beta.83",
     "@proxus/shared": "workspace:*",
-    "effect": "4.0.0-beta.83"
+    "effect": "4.0.0-beta.83",
+    "ts-fsrs": "5.4.2"
   }
 }

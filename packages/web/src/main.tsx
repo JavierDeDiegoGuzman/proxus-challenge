@@ -15,5 +15,5 @@ createRoot(root).render(
     <RegistryProvider>
       <App />
     </RegistryProvider>
-  </StrictMode>
+  </StrictMode>,
 );

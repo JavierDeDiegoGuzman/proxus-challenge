@@ -5,7 +5,10 @@
   "type": "module",
   "main": "./src/main.tsx",
   "scripts": {
-    "dev": "tailwindcss -i src/styles.input.css -o src/styles.generated.css && sh -c 'tailwindcss -i src/styles.input.css -o src/styles.generated.css --watch & vite; kill $!'",
+    "dev": "pnpm run styles && pnpm run --parallel /^dev:/",
+    "styles": "tailwindcss -i src/styles.input.css -o src/styles.generated.css",
+    "dev:styles": "tailwindcss -i src/styles.input.css -o src/styles.generated.css --watch",
+    "dev:vite": "vite",
     "build": "tailwindcss -i src/styles.input.css -o src/styles.generated.css --minify && vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

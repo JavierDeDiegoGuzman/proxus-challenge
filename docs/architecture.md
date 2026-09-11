@@ -23,6 +23,7 @@ flowchart LR
       Harness["Agent Harness"]
       Materials["Materials Domain"]
       Artifacts["Artifacts Domain"]
+      Topics["Topics Domain"]
     end
 
     subgraph Infra["Infrastructure adapters"]
@@ -31,6 +32,7 @@ flowchart LR
       FileMaterials["FileMaterialRepository"]
       FileArtifacts["FileArtifactRepository"]
       FileSessions["FileSessionRepository"]
+      FileTopics["FileTopicRepository"]
     end
   end
 
@@ -44,6 +46,7 @@ flowchart LR
     ArtifactJson["artifacts/*.json"]
     Attempts["attempts/*.json"]
     Sessions["agent-sessions/*.json"]
+    TopicJson["topics/*.json"]
   end
 
   Web --> Atoms
@@ -54,6 +57,7 @@ flowchart LR
   Handlers --> Tutor
   Handlers --> Materials
   Handlers --> Artifacts
+  Handlers --> Topics
   Tutor --> Harness
   Harness --> Materials
   Harness --> Artifacts
@@ -62,6 +66,7 @@ flowchart LR
   Materials --> FileMaterials
   Materials --> PopplerService
   Artifacts --> FileArtifacts
+  Topics --> FileTopics
   Harness --> FileSessions
 
   GeminiAdapter --> Gemini
@@ -70,6 +75,7 @@ flowchart LR
   FileArtifacts --> ArtifactJson
   FileArtifacts --> Attempts
   FileSessions --> Sessions
+  FileTopics --> TopicJson
 ```
 
 El repo está organizado como monorepo `pnpm`:
@@ -128,6 +134,7 @@ flowchart TB
     Harness["domain/agents/harness\nAgentSession / tools / skills"]
     MaterialsDomain["domain/materials\nMaterialRepository / PdfService ports"]
     ArtifactsDomain["domain/artifacts\nArtifactRepository / grading"]
+    TopicsDomain["domain/topics\nTopicPreparationService / TopicRepository"]
   end
 
   subgraph Infra["Infrastructure layer"]
@@ -136,6 +143,7 @@ flowchart TB
     Poppler["infra/materials\nPopplerPdfService"]
     FileArtifacts["infra/artifacts\nFileArtifactRepository"]
     FileSessions["infra/agents\nFileSessionRepository"]
+    FileTopics["infra/topics\nFileTopicRepository"]
     NodePlatform["@effect/platform-node"]
   end
 
@@ -152,6 +160,7 @@ flowchart TB
   Handlers --> TutorService
   Handlers --> MaterialsDomain
   Handlers --> ArtifactsDomain
+  Handlers --> TopicsDomain
   StreamRoute --> TutorService
   TutorService --> Harness
   Harness --> MaterialsDomain
@@ -164,6 +173,7 @@ flowchart TB
   FileArtifacts --> Data
   FileSessions --> Data
   Infra --> NodePlatform
+  TopicsDomain --> FileTopics
 ```
 
 ### Transporte

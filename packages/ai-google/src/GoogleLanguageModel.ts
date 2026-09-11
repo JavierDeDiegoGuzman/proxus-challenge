@@ -12,7 +12,7 @@ export const generateText = (
   options: ModelOptions & {
     readonly prompt: string;
     readonly generationConfig?: Generated.GenerationConfig;
-  }
+  },
 ) =>
   Effect.gen(function* () {
     const client = yield* GoogleClient.GoogleClient;
@@ -20,15 +20,15 @@ export const generateText = (
       contents: [
         {
           role: "user",
-          parts: [{ text: options.prompt }]
-        }
+          parts: [{ text: options.prompt }],
+        },
       ],
-      ...(options.generationConfig === undefined ? {} : { generationConfig: options.generationConfig })
+      ...(options.generationConfig === undefined
+        ? {}
+        : { generationConfig: options.generationConfig }),
     };
 
     const response = yield* client.generateContent(options.model, request);
 
-    return response.candidates?.[0]?.content?.parts
-      .map((part) => part.text ?? "")
-      .join("") ?? "";
+    return response.candidates?.[0]?.content?.parts.map((part) => part.text ?? "").join("") ?? "";
   });

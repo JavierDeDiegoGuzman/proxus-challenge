@@ -11,6 +11,7 @@ build/
 # local persistent data
 .data/
 **/.data/
+packages/server/eval-reports/*.md
 
 # code coverage
 coverage/

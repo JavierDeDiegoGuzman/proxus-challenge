@@ -63,6 +63,21 @@ mkdir -p packages/server/.data/materials/pdfs
 cp /ruta/a/material.pdf packages/server/.data/materials/pdfs/
 ```
 
+En PowerShell (Windows), el equivalente es:
+
+```powershell
+New-Item -ItemType Directory -Force packages/server/.data/materials/pdfs | Out-Null
+Copy-Item -LiteralPath 'C:\ruta\a\material.pdf' -Destination packages/server/.data/materials/pdfs/
+```
+
+Para una comprobación sin material personal, el repositorio puede crear un PDF de una página con contenido sintético sobre repetición espaciada:
+
+```powershell
+corepack pnpm --filter @proxus/server run seed:synthetic-material
+```
+
+Después, con `pnpm run dev` ya en marcha, pulsa **Actualizar materiales**, selecciona `proxus-material-sintetico`, escribe un nombre y pulsa **Preparar tema**. La fase 4 ofrece el botón **Generar 3 preguntas del tema**. Esa última acción sí envía las páginas del PDF a Gemini; no equivale a la prueba manual simulada descrita en `docs/testing.md`.
+
 `.data` está ignorado por git, así que puedes usar materiales locales sin ensuciar la PR.
 
 ## 4. Cómo nombrar los PDFs
@@ -154,10 +169,10 @@ Y documenta cómo copiarlos o generarlos hacia `.data`, por ejemplo con un scrip
 
 ### No aparece ningún PDF
 
-Comprueba:
+Comprueba en PowerShell:
 
 ```bash
-ls packages/server/.data/materials/pdfs
+Get-ChildItem packages/server/.data/materials/pdfs
 pnpm --filter @proxus/server run agent:tutor "list my uploaded materials"
 ```
 

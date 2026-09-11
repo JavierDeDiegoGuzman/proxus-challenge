@@ -14,6 +14,4 @@ export interface PdfService {
   }) => Effect.Effect<PageImage, PdfServiceError>;
 }
 
-export const PdfService = Context.Service<PdfService>(
-  "@proxus/server/materials/PdfService"
-);
+export const PdfService = Context.Service<PdfService>("@proxus/server/materials/PdfService");

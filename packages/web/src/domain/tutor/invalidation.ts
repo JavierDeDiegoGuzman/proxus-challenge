@@ -30,7 +30,7 @@ export const invalidationsForToolCall = (message: AgentMessage): readonly Resour
 
 export const applyInvalidations = (
   keys: readonly ResourceKey[],
-  handlers: InvalidationHandlers
+  handlers: InvalidationHandlers,
 ) => {
   if (keys.includes("artifacts")) {
     handlers.refreshArtifacts();
@@ -51,11 +51,7 @@ const cliInput = (input: unknown) => {
 };
 
 const isArtifactMutation = (input: string) =>
-  input.startsWith("artifacts create ") ||
-  input.startsWith("artifacts submit ") ||
-  input.startsWith("artifacts grade ");
+  /^artifacts (create|submit|grade)(?:\s|$)/.test(input);
 
 const isMaterialMutation = (input: string) =>
-  input.startsWith("materials import ") ||
-  input.startsWith("materials delete ") ||
-  input.startsWith("materials index ");
+  /^materials (import|delete|index)(?:\s|$)/.test(input);

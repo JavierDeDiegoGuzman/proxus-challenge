@@ -5,15 +5,538 @@
 
 @layer base {
   :root {
-    color-scheme: dark;
+    color-scheme: light;
+    --focus: #335eea;
+    --border: #d9e2ec;
+    --control-border: #9aa9b8;
+    --surface: #ffffff;
+    --surface-secondary: #f0f4f8;
+    --final-exam-surface: #fffbeb;
+    --final-exam-border: #d6b46a;
+    --final-exam-text: #78350f;
+    --final-exam-hover: #fef3c7;
+    --final-exam-gold-light: #fce8a0;
+    --final-exam-gold-mid: #e8b93f;
+    --final-exam-gold-deep: #b98222;
+    --final-exam-gold-edge: #a66a00;
+    --final-exam-gold-shadow: #8b5600;
+    --final-exam-gold-inset: #fff1a7;
+  }
+
+  .final-exam-entry {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    min-height: 3.5rem;
+    border: 1px solid var(--final-exam-gold-edge) !important;
+    border-radius: 1rem !important;
+    background: linear-gradient(
+      180deg,
+      var(--final-exam-gold-light) 0%,
+      var(--final-exam-gold-mid) 42%,
+      var(--final-exam-gold-deep) 100%
+    ) !important;
+    box-shadow:
+      inset 0 0 0 1px var(--final-exam-gold-inset),
+      0 3px 10px rgb(120 74 0 / 12%);
+    color: #ffffff !important;
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    text-shadow: 0 1px 1px rgb(77 43 0 / 45%);
+  }
+  .final-exam-entry:hover {
+    filter: brightness(1.06) saturate(1.04);
+  }
+  .final-exam-entry:active {
+    transform: translateY(2px);
+    box-shadow:
+      inset 0 0 0 1px var(--final-exam-gold-inset),
+      0 2px 6px rgb(120 74 0 / 10%);
+  }
+  .final-exam-entry svg {
+    width: 1.6rem;
+    height: 1.6rem;
+    filter: drop-shadow(0 1px 1px rgb(77 43 0 / 25%));
+  }
+  .final-exam-action {
+    background: var(--final-exam-surface) !important;
+    border: 1px solid var(--final-exam-border) !important;
+    color: var(--final-exam-text) !important;
+  }
+  .final-exam-action:hover {
+    background: var(--final-exam-hover) !important;
+  }
+
+  /* Final exam keeps the familiar Repasa test controls, with gold reserved as an accent. */
+  main:has(> h1.text-2xl):has(input[type="radio"]) {
+    background: var(--surface-secondary);
+  }
+  main:has(> h1.text-2xl):has(input[type="radio"]) > h1 {
+    color: var(--final-exam-text);
+  }
+  main:has(> h1.text-2xl):has(input[type="radio"]) button {
+    border-radius: 9999px;
+    padding: 0.5rem 1.25rem;
+    font-weight: 600;
+    background: var(--focus);
+    color: #ffffff;
+  }
+  main:has(> h1.text-2xl):has(input[type="radio"]) button:disabled {
+    opacity: 0.5;
+  }
+  main:has(> h1.text-2xl):has(input[type="radio"]) label:has(input[type="radio"]) {
+    border-color: var(--border);
+    border-radius: 0.75rem;
+    background: var(--surface);
+    cursor: pointer;
+  }
+  main:has(> h1.text-2xl):has(input[type="radio"]) label:has(input[type="radio"]):hover {
+    border-color: var(--focus);
   }
 
   body {
     margin: 0;
+    background: #f6f8fc;
+    color: #172033;
   }
 
   button,
   textarea {
     font: inherit;
+  }
+}
+
+/* Chat composers grow through their content instead of exposing the browser resize handle. */
+textarea.chat-composer {
+  resize: none;
+  min-height: 3.25rem;
+  max-height: 12rem;
+  overflow-y: hidden;
+}
+
+/* Explica: preserve room for the message history while keeping a usable composer. */
+textarea.socrates-composer {
+  max-height: 11rem;
+  border-color: #d9e2ec !important;
+  background: #ffffff !important;
+  box-shadow:
+    inset 0 1px 2px rgb(23 32 51 / 4%),
+    0 1px 2px rgb(23 32 51 / 5%);
+  padding: 1rem !important;
+  line-height: 1.55;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background-color 160ms ease;
+}
+textarea.socrates-composer:focus {
+  border-color: #335eea !important;
+  background: #ffffff !important;
+  box-shadow:
+    0 0 0 4px rgb(51 94 234 / 12%),
+    0 2px 5px rgb(23 32 51 / 8%);
+}
+
+/* Shared, native scrollbar treatment. High-contrast modes retain browser colours. */
+.proxus-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #9aa9b8 transparent;
+}
+.proxus-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.proxus-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.proxus-scroll::-webkit-scrollbar-thumb {
+  background: #9aa9b8;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+.proxus-scroll:hover::-webkit-scrollbar-thumb,
+.proxus-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: #718096;
+}
+.proxus-scroll::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.final-exam-workspace {
+  scrollbar-width: thin;
+  scrollbar-color: #9aa9b8 transparent;
+}
+.final-exam-workspace::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.final-exam-workspace::-webkit-scrollbar-track {
+  background: transparent;
+}
+.final-exam-workspace::-webkit-scrollbar-thumb {
+  background: #9aa9b8;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+@media (forced-colors: active) {
+  .proxus-scroll {
+    scrollbar-color: auto;
+  }
+  .proxus-scroll::-webkit-scrollbar-thumb {
+    background: CanvasText;
+  }
+}
+
+/* A finished report is its own destination, not an active conversation screen. */
+section:has(.explain-report) > header {
+  display: none;
+}
+
+section:has(.explain-report) > div:last-child {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  margin-right: -2rem;
+  padding-right: 2rem;
+}
+
+button:not(:disabled) {
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease,
+    filter 160ms ease,
+    transform 160ms ease;
+}
+
+button:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgb(23 32 51 / 12%);
+  filter: brightness(0.98) saturate(1.04);
+}
+
+.mobile-menu,
+.mobile-navigation {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .app-shell {
+    display: block !important;
+    min-height: 100dvh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .desktop-sidebar {
+    display: none;
+  }
+  .mobile-menu {
+    display: grid;
+  }
+  .mobile-navigation {
+    display: block;
+  }
+  .mobile-navigation-panel {
+    position: relative;
+    overflow: hidden;
+    box-shadow: 16px 0 36px rgb(23 32 51 / 24%);
+  }
+  .mobile-navigation-panel > aside {
+    height: 100%;
+    max-height: 100%;
+    padding-top: 4.5rem;
+    border-right: 0;
+  }
+  .app-shell > main,
+  .app-shell > .final-exam-workspace {
+    width: 100%;
+    height: 100dvh !important;
+    min-width: 0;
+  }
+  .app-shell > main > header {
+    padding-inline: 4.5rem 1rem;
+  }
+  .app-shell > main > section {
+    padding: 1rem !important;
+  }
+  .app-shell .fixed.right-5.top-5 {
+    right: 1rem;
+    top: 0.75rem;
+    min-height: 44px;
+  }
+  .chat-overlay {
+    max-width: none !important;
+    width: 100% !important;
+    height: 100dvh;
+  }
+  .chat-overlay main {
+    height: 100dvh !important;
+  }
+  .chat-overlay header {
+    padding-left: 1rem;
+    padding-right: 5.5rem;
+  }
+  .chat-overlay form {
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  }
+  .chat-overlay textarea,
+  textarea {
+    font-size: 16px;
+  }
+  .chat-overlay form {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  section:has(.explain-report) > div:last-child {
+    margin-right: 0;
+    padding-right: 0;
+  }
+  .final-exam-workspace {
+    padding: 4.5rem 1rem 1rem !important;
+  }
+  .final-exam-workspace article,
+  .final-exam-workspace section {
+    min-width: 0;
+  }
+  .final-exam-workspace label:has(input[type="radio"]) {
+    align-items: flex-start;
+  }
+  .final-exam-workspace label:has(input[type="radio"]) span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  button,
+  input[type="checkbox"],
+  input[type="radio"] {
+    min-height: 44px;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    min-width: 20px;
+    min-height: 20px;
+  }
+  .fixed.inset-0 > section {
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 639px) {
+  h1,
+  h2,
+  h3 {
+    overflow-wrap: anywhere;
+  }
+  .grid-cols-2,
+  .grid-cols-3 {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .app-shell > main > header > div {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .app-shell > main > header {
+    padding-block: 0.75rem;
+  }
+  .app-shell > main > header button {
+    min-height: 44px;
+  }
+  .app-shell .rounded-2xl,
+  .app-shell .rounded-xl {
+    min-width: 0;
+  }
+  .app-shell article,
+  .app-shell section {
+    max-width: 100%;
+  }
+  .app-shell [class*="grid-cols-[1fr_auto]"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .app-shell [class*="grid-cols-[1fr_auto]"] > button {
+    width: 100%;
+  }
+  .app-shell .ml-8,
+  .app-shell .mr-8 {
+    margin-inline: 0;
+  }
+}
+
+@layer utilities {
+  .bg-slate-950,
+  .bg-slate-950\/60,
+  .bg-slate-950\/70,
+  .bg-slate-950\/90 {
+    background-color: #f6f8fc !important;
+  }
+  .hover\:bg-slate-950\/60:hover {
+    background-color: #f0f4f8 !important;
+  }
+  .hover\:bg-slate-800:hover {
+    background-color: #f0f4f8 !important;
+  }
+  .hover\:bg-red-950\/40:hover {
+    background-color: #f0f4f8 !important;
+  }
+  aside nav > div:not(:has(> div)):hover {
+    background-color: #f0f4f8 !important;
+    border-color: #c7d4e2 !important;
+  }
+  aside nav > div:has(> button:hover) {
+    background-color: #f0f4f8 !important;
+    border-color: #c7d4e2 !important;
+  }
+  aside > header > div > div:first-child {
+    position: relative;
+    isolation: isolate;
+    background: linear-gradient(135deg, #335eea, #6b8cff) !important;
+    box-shadow:
+      0 0 0 4px #eef3ff,
+      0 8px 18px rgb(51 94 234 / 18%);
+  }
+  aside > header > div > div:first-child {
+    font-size: 0;
+  }
+  aside > header > div > div:first-child::after {
+    content: "T";
+    font-size: 1rem;
+    color: white;
+  }
+  aside > header strong {
+    font-size: 0;
+  }
+  aside > header strong::after {
+    content: "Tutor";
+    font-size: 1rem;
+  }
+  aside > header span {
+    display: none;
+  }
+  .bg-slate-900,
+  .bg-slate-900\/60,
+  .bg-slate-900\/40 {
+    background-color: #ffffff !important;
+  }
+  .bg-violet-950\/20,
+  .bg-violet-950\/30,
+  .bg-sky-950\/60,
+  .bg-indigo-950\/30 {
+    background-color: #eef3ff !important;
+  }
+  .bg-emerald-950\/30 {
+    background-color: #eaf7ef !important;
+  }
+  .bg-amber-950\/20,
+  .bg-amber-950\/30 {
+    background-color: #fff5dd !important;
+  }
+  .bg-red-950\/30,
+  .bg-red-950\/50 {
+    background-color: #fff0f1 !important;
+  }
+  .border-slate-800,
+  .border-slate-700 {
+    border-color: #d9e2ec !important;
+  }
+  .border-slate-600 {
+    border-color: var(--control-border) !important;
+  }
+  .text-slate-100,
+  .text-slate-200 {
+    color: #172033 !important;
+  }
+  .text-slate-300,
+  .text-slate-400,
+  .text-slate-500 {
+    color: #526072 !important;
+  }
+  .bg-violet-400,
+  .bg-violet-500,
+  .bg-violet-600,
+  .bg-sky-400,
+  .bg-sky-300,
+  .bg-indigo-300 {
+    background-color: #335eea !important;
+    color: #ffffff !important;
+  }
+  .border-violet-400,
+  .border-violet-500\/60 {
+    border-color: #335eea !important;
+  }
+  .text-violet-300,
+  .text-violet-200,
+  .text-sky-300,
+  .text-indigo-300 {
+    color: #335eea !important;
+  }
+  .text-emerald-200 {
+    color: #15803d !important;
+  }
+  .text-amber-200 {
+    color: #a16207 !important;
+  }
+  .text-red-200 {
+    color: #c2414b !important;
+  }
+  .text-red-300 {
+    color: #c2414b !important;
+  }
+  button:focus-visible,
+  textarea:focus-visible,
+  input:focus-visible {
+    outline: 3px solid #335eea;
+    outline-offset: 2px;
+  }
+  .focus-chrome-muted {
+    opacity: 0.22;
+    background-color: color-mix(in srgb, var(--surface) 35%, transparent) !important;
+    border-color: color-mix(in srgb, var(--border) 38%, transparent) !important;
+    box-shadow: none !important;
+    backdrop-filter: blur(2px);
+    transition:
+      opacity 180ms ease,
+      background-color 180ms ease,
+      border-color 180ms ease,
+      box-shadow 180ms ease;
+  }
+  .focus-chrome-exit {
+    opacity: 0.36;
+  }
+  .focus-chat-muted {
+    color: #526072 !important;
+    background-color: transparent !important;
+    border-color: transparent !important;
+  }
+  .focus-chrome-muted:hover,
+  .focus-chrome-muted:has(:focus-visible) {
+    opacity: 1;
+    background-color: var(--surface) !important;
+    border-color: var(--border) !important;
+    box-shadow: 0 1px 3px rgb(23 32 51 / 10%) !important;
+  }
+  .focus-chat-muted:hover,
+  .focus-chat-muted:focus-visible {
+    color: #ffffff !important;
+    background-color: var(--focus) !important;
+    border-color: var(--focus) !important;
+  }
+  .focus-actions-muted > button {
+    color: #526072 !important;
+    background-color: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+  .focus-actions-muted > button:first-child {
+    color: var(--focus) !important;
+  }
+  .focus-actions-muted > button:hover {
+    background-color: color-mix(in srgb, var(--surface-secondary) 80%, transparent) !important;
+    box-shadow: none !important;
+    transform: none !important;
+    filter: none !important;
   }
 }

@@ -13,12 +13,12 @@ export default defineConfig({
     proxy: {
       "^/api(?:/|$)": {
         target: backendUrl,
-        changeOrigin: true
-      }
-    }
+        changeOrigin: true,
+      },
+    },
   },
   build: {
     outDir: "../dist",
-    emptyOutDir: true
-  }
+    emptyOutDir: true,
+  },
 });

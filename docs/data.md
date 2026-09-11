@@ -16,6 +16,14 @@ packages/server/.data/
   materials/
     pdfs/
       *.pdf
+  topics/
+    <topicId>.json
+  practice/
+    <topicId>.json
+  practice-open/              # respaldo heredado de práctica abierta; no se borra
+    <topicId>.json
+  study/
+    <topicId>.json
 ```
 
 ## Materials
@@ -57,6 +65,32 @@ Attempts:
 
 Las correcciones viven dentro del attempt; no hay entidad `Review` separada.
 
+## Topics
+
+Los temas preparados se guardan independientemente en:
+
+```txt
+packages/server/.data/topics/
+```
+
+Cada archivo contiene un registro `storageVersion: 1`, una clave de idempotencia y un `StudyTopic` con `schemaVersion: 1`, revisión, fechas y fuentes. Una fuente conserva el ID, título y nombre del PDF, su fecha observada y las páginas seleccionadas.
+
+Las escrituras de temas se serializan por `requestId` dentro del proceso, se escriben en un temporal del mismo directorio y se renombran al destino final. Repetir una preparación idéntica recupera el tema existente; no crea otro archivo. Los directorios y formatos de artifacts/attempts no se migran ni se modifican al preparar un tema.
+
+## Práctica y repaso
+
+Cada tema obtiene su propio agregado en `practice/`: preguntas cerradas y abiertas generadas, sus intentos, estados FSRS y claves de idempotencia. El archivo se reemplaza de forma atómica y usa `storageVersion: 2`. Un reintento con el mismo `requestId` devuelve el mismo intento; una revisión antigua de otra pestaña se rechaza en vez de sobrescribir el progreso.
+
+Al leer un tema, el repositorio acepta el agregado cerrado histórico (`storageVersion: 1`) y migra la práctica abierta heredada desde `practice-open/` al agregado v2. El archivo heredado se conserva intacto como respaldo; volver a arrancar o leer no vuelve a añadir sus preguntas ni intentos.
+
+## Fase 1: lectura guiada
+
+La lectura guiada de cada tema se guarda en `study/<topicId>.json`. Conserva los bloques generados, sus páginas fuente y las respuestas a comprobaciones de verdadero/falso o dos opciones. Las respuestas dan feedback inmediato, pero no crean ni actualizan tarjetas FSRS. Una vez generada, la lectura se recupera al reabrir o recargar y no se sustituye con una nueva generación.
+
+La generación cubre todas las páginas asignadas al tema. El servidor las procesa secuencialmente en lotes de seis páginas por defecto; se puede ajustar con `STUDY_PAGES_PER_BATCH` (entero positivo). Es un límite técnico por llamada a Gemini, no un recorte de cobertura.
+
+La configuración actual es `ts-fsrs@5.4.2`, retención solicitada `0.90`, pasos de corto plazo activos y azar desactivado para resultados reproducibles. No se reconstruye historial a partir de artifacts antiguos: el seguimiento comienza al responder una pregunta de la fase 4.
+
 ## Reset local
 
 Para limpiar datos generados, para el server y borra selectivamente:
@@ -64,6 +98,7 @@ Para limpiar datos generados, para el server y borra selectivamente:
 ```bash
 rm -rf packages/server/.data/artifacts
 rm -rf packages/server/.data/agent-sessions
+rm -rf packages/server/.data/topics
 ```
 
 No borres `materials/pdfs` si quieres conservar PDFs de prueba.

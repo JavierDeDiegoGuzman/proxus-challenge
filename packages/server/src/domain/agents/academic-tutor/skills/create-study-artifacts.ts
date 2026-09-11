@@ -2,7 +2,8 @@ import { AgentSkill } from "../../harness/index.ts";
 
 export const CreateStudyArtifactsSkill = AgentSkill.make({
   name: "create-study-artifacts",
-  description: "Create and manage study artifacts: markdown notes, quizzes, tests, submissions, and graded attempts.",
+  description:
+    "Create and manage study artifacts: markdown notes, quizzes, tests, submissions, and graded attempts.",
   content: [
     "# Create study artifacts",
     "",
@@ -22,22 +23,22 @@ export const CreateStudyArtifactsSkill = AgentSkill.make({
     "- `artifacts grade <attemptId>`: grade and persist a submitted attempt.",
     "",
     "CreateArtifactInput examples:",
-    "- `artifacts create '{\"kind\":\"note\",\"title\":\"Derivatives summary\",\"markdown\":\"# Derivatives\\n...\"}'`",
-    "- `artifacts create '{\"kind\":\"quiz\",\"title\":\"Basics quiz\",\"questions\":[{\"type\":\"true-false\",\"id\":\"q1\",\"prompt\":\"2+2=4\",\"correctAnswer\":true,\"explanation\":\"Basic arithmetic.\"}]}'`",
-    "- `artifacts create '{\"kind\":\"quiz\",\"title\":\"Concept quiz\",\"questions\":[{\"type\":\"multiple-choice\",\"id\":\"q1\",\"prompt\":\"Which option is qualitative?\",\"options\":[{\"id\":\"qualitative\",\"text\":\"Qualitative\"},{\"id\":\"quantitative\",\"text\":\"Quantitative\"}],\"correctOptionId\":\"qualitative\",\"explanation\":\"Qualitative data describes qualities.\"}]}'`",
+    '- `artifacts create \'{"kind":"note","title":"Derivatives summary","markdown":"# Derivatives\\n..."}\'`',
+    '- `artifacts create \'{"kind":"quiz","title":"Basics quiz","questions":[{"type":"true-false","id":"q1","prompt":"2+2=4","correctAnswer":true,"explanation":"Basic arithmetic."}]}\'`',
+    '- `artifacts create \'{"kind":"quiz","title":"Concept quiz","questions":[{"type":"multiple-choice","id":"q1","prompt":"Which option is qualitative?","options":[{"id":"qualitative","text":"Qualitative"},{"id":"quantitative","text":"Quantitative"}],"correctOptionId":"qualitative","explanation":"Qualitative data describes qualities."}]}\'`',
     "",
     "Multiple-choice question rules:",
-    "- `options` must be objects, not strings: `{\"id\":\"a\",\"text\":\"Option text\"}`.",
+    '- `options` must be objects, not strings: `{"id":"a","text":"Option text"}`.',
     "- `correctOptionId` must exactly match one option `id`.",
     "",
     "SubmitAttemptInput example:",
-    "- `artifacts submit '{\"artifactKind\":\"quiz\",\"artifactId\":\"<id>\",\"answers\":[{\"questionType\":\"true-false\",\"questionId\":\"q1\",\"answer\":true}]}'`",
+    '- `artifacts submit \'{"artifactKind":"quiz","artifactId":"<id>","answers":[{"questionType":"true-false","questionId":"q1","answer":true}]}\'`',
     "",
     "Workflow:",
     "1. For artifacts based on uploaded materials, inspect the uploaded material first.",
     "2. Create a compact artifact that directly matches the user's request.",
     "3. Use stable question ids like `q1`, `q2`, `q3`.",
     "4. For quizzes, prefer true-false and multiple-choice because grading is deterministic.",
-    "5. When a user submits answers, save the attempt and then grade it."
-  ].join("\n")
+    "5. When a user submits answers, save the attempt and then grade it.",
+  ].join("\n"),
 });

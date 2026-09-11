@@ -15,18 +15,16 @@ import { AcademicTutorSkills } from "./academic-tutor/skills/index.ts";
 
 export const makeAcademicTutorHarness = (
   materialRepository: MaterialRepository,
-  artifactRepository: ArtifactRepository
-) => AgentHarness.make({
-  name: `You are an academic tutor agent.
+  artifactRepository: ArtifactRepository,
+) =>
+  AgentHarness.make({
+    name: `You are an academic tutor agent.
 
 You help students understand academic material, especially their uploaded PDF materials.
 Be precise, pedagogical, and honest about what you can infer from the available materials.`,
-  skills: AcademicTutorSkills,
-  commands: [
-    makeMaterialCommands(materialRepository),
-    makeArtifactCommands(artifactRepository)
-  ]
-});
+    skills: AcademicTutorSkills,
+    commands: [makeMaterialCommands(materialRepository), makeArtifactCommands(artifactRepository)],
+  });
 
 export const academicTutorAgent = Effect.gen(function* () {
   const provider = yield* AiModel.ProviderName;
@@ -36,9 +34,11 @@ export const academicTutorAgent = Effect.gen(function* () {
   const artifactRepository = yield* ArtifactRepository;
   const task = process.argv.slice(2).join(" ").trim() || "List my uploaded materials.";
   const sessionId = process.env.AGENT_SESSION_ID ?? "academic-tutor-demo";
-  const storedSession = yield* sessionRepository.getSession(sessionId).pipe(
-    Effect.catchTag("SessionNotFound", () => sessionRepository.makeSession({ id: sessionId }))
-  );
+  const storedSession = yield* sessionRepository
+    .getSession(sessionId)
+    .pipe(
+      Effect.catchTag("SessionNotFound", () => sessionRepository.makeSession({ id: sessionId })),
+    );
 
   const harness = makeAcademicTutorHarness(materialRepository, artifactRepository);
   const session = AgentSession.make(harness);
@@ -48,21 +48,25 @@ export const academicTutorAgent = Effect.gen(function* () {
   console.log(`Session: ${sessionId}`);
   console.log("Conversation messages:");
 
-  const messages = yield* session.stream({
-    input: task,
-    messages: storedSession.messages,
-    maxSteps: 8
-  }).pipe(
-    Stream.provide(harness.layer),
-    Stream.tap((message) => Effect.gen(function* () {
-      yield* sessionRepository.appendMessages({
-        sessionId,
-        messages: [message]
-      });
-      yield* Console.log(JSON.stringify(message, null, 2));
-    })),
-    Stream.runCollect
-  );
+  const messages = yield* session
+    .stream({
+      input: task,
+      messages: storedSession.messages,
+      maxSteps: 8,
+    })
+    .pipe(
+      Stream.provide(harness.layer),
+      Stream.tap((message) =>
+        Effect.gen(function* () {
+          yield* sessionRepository.appendMessages({
+            sessionId,
+            messages: [message],
+          });
+          yield* Console.log(JSON.stringify(message, null, 2));
+        }),
+      ),
+      Stream.runCollect,
+    );
 
   let output = "";
   for (let index = messages.length - 1; index >= 0; index--) {
@@ -77,19 +81,17 @@ export const academicTutorAgent = Effect.gen(function* () {
 
   return output;
 }).pipe(
-  Effect.provide(Layer.mergeAll(
-    GeminiModel,
-    FileSessionRepository.layer(".data/agent-sessions").pipe(
-      Layer.provide(NodeServices.layer)
+  Effect.provide(
+    Layer.mergeAll(
+      GeminiModel,
+      FileSessionRepository.layer(".data/agent-sessions").pipe(Layer.provide(NodeServices.layer)),
+      FileMaterialRepository.layer(".data/materials/pdfs").pipe(
+        Layer.provide(PopplerPdfService.layer),
+        Layer.provide(NodeServices.layer),
+      ),
+      FileArtifactRepository.layer(".data/artifacts").pipe(Layer.provide(NodeServices.layer)),
     ),
-    FileMaterialRepository.layer(".data/materials/pdfs").pipe(
-      Layer.provide(PopplerPdfService.layer),
-      Layer.provide(NodeServices.layer)
-    ),
-    FileArtifactRepository.layer(".data/artifacts").pipe(
-      Layer.provide(NodeServices.layer)
-    )
-  ))
+  ),
 );
 
 if (import.meta.main) {
