@@ -8,7 +8,7 @@ import type {
   SubmitAttemptInput,
   TestQuestion
 } from "@proxus/shared";
-import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
+import { type KeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useState } from "react";
 import * as AsyncResult from "effect/unstable/reactivity/AsyncResult";
 import { artifactQuery, submitArtifactAttemptAction } from "../domain/artifacts/atoms.ts";
 import { Markdown, MarkdownInline } from "./Markdown.tsx";
@@ -18,51 +18,103 @@ type Question = QuizQuestion | TestQuestion;
 
 interface ArtifactWorkspaceProps {
   readonly artifactId: string | null;
+  readonly expanded: boolean;
+  readonly onToggleExpanded: () => void;
+  readonly onResizeStart: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly onClose: () => void;
 }
 
-export function ArtifactWorkspace({ artifactId, onClose }: ArtifactWorkspaceProps) {
-  // Escape closes the panel, the same reflex any modal or side panel trains.
-  // Bound on the document rather than the panel so it works without the panel
-  // having focus, which it usually will not right after the tutor opens one.
+export function ArtifactWorkspace({ artifactId, expanded, onToggleExpanded, onResizeStart, onClose }: ArtifactWorkspaceProps) {
+  // Escape steps back one level: an expanded panel collapses first, a normal
+  // one closes. Bound on the document rather than the panel so it works
+  // without the panel having focus, which it usually will not right after the
+  // tutor opens one.
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key !== "Escape") {
+        return;
+      }
+      if (expanded) {
+        onToggleExpanded();
+      } else {
         onClose();
       }
     };
 
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [expanded, onToggleExpanded, onClose]);
 
+  // The controls and the resize handle live outside the scrolling area, so
+  // they stay put while a long note scrolls underneath.
   return (
-    <main className="relative h-screen min-w-0 overflow-y-auto border-slate-800 border-r bg-slate-950/60 p-6 max-md:h-auto max-md:border-r-0 max-md:border-b">
-      <CloseButton onClose={onClose} />
-      {artifactId === null ? <EmptyWorkspace /> : <ArtifactDetail artifactId={artifactId} />}
-    </main>
+    <div className="relative h-screen min-w-0 border-slate-800 border-r bg-slate-950/60 max-md:h-auto max-md:border-r-0 max-md:border-b">
+      <main className={`h-full overflow-y-auto p-6 pt-14 ${expanded ? "md:px-12" : ""}`}>
+        {artifactId === null ? <EmptyWorkspace /> : <ArtifactDetail artifactId={artifactId} />}
+      </main>
+      <PanelControls expanded={expanded} onToggleExpanded={onToggleExpanded} onClose={onClose} />
+      {!expanded && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Arrastra para cambiar el ancho del panel"
+          title="Arrastra para cambiar el ancho"
+          onPointerDown={onResizeStart}
+          className="absolute top-0 -right-1 z-20 h-full w-2 cursor-col-resize transition-colors hover:bg-violet-500/40 max-md:hidden"
+        />
+      )}
+    </div>
   );
 }
 
 /**
- * The panel took over a third of the screen with no way out: the student could
- * open a quiz but not put it away, so reading a long answer in the chat meant
- * living with it. Closing is a first-class action, so it gets a persistent
- * control rather than only a keyboard shortcut.
+ * Close and expand, always visible.
+ *
+ * Closing is a first-class action, so it gets a persistent control rather than
+ * only a keyboard shortcut. Expanding exists because a note written for study
+ * does not fit in a side column, and a reviewer could not read one whole.
  */
-function CloseButton({ onClose }: { readonly onClose: () => void }) {
+function PanelControls({ expanded, onToggleExpanded, onClose }: {
+  readonly expanded: boolean;
+  readonly onToggleExpanded: () => void;
+  readonly onClose: () => void;
+}) {
+  const button = "grid h-8 w-8 place-items-center rounded-full border border-slate-800 bg-slate-950/80 text-slate-400 backdrop-blur transition-colors hover:border-slate-600 hover:text-slate-100";
+
   return (
-    <button
-      type="button"
-      onClick={onClose}
-      title="Cerrar el panel (Esc)"
-      aria-label="Cerrar el panel de estudio"
-      className="absolute top-4 right-4 z-10 grid h-8 w-8 place-items-center rounded-full border border-slate-800 bg-slate-950/80 text-slate-400 backdrop-blur transition-colors hover:border-slate-600 hover:text-slate-100"
-    >
-      <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-        <path d="M5.5 5.5l9 9m0-9l-9 9" strokeLinecap="round" />
-      </svg>
-    </button>
+    <div className="absolute top-4 right-4 z-10 flex gap-2">
+      <button
+        type="button"
+        onClick={onToggleExpanded}
+        title={expanded ? "Volver al chat" : "Ampliar el panel"}
+        aria-label={expanded ? "Reducir el panel y volver al chat" : "Ampliar el panel a toda la pantalla"}
+        aria-pressed={expanded}
+        className={`${button} max-md:hidden`}
+      >
+        {expanded
+          ? (
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />
+              </svg>
+            )
+          : (
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+              </svg>
+            )}
+      </button>
+      <button
+        type="button"
+        onClick={onClose}
+        title="Cerrar el panel (Esc)"
+        aria-label="Cerrar el panel de estudio"
+        className={button}
+      >
+        <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+          <path d="M5.5 5.5l9 9m0-9l-9 9" strokeLinecap="round" />
+        </svg>
+      </button>
+    </div>
   );
 }
 

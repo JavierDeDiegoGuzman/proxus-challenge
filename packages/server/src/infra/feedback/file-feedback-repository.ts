@@ -22,8 +22,11 @@ export const FileFeedbackRepository = {
           id: crypto.randomUUID(),
           ...(input.traceId === undefined ? {} : { traceId: input.traceId }),
           rating: input.rating,
+          ...(input.reason === undefined ? {} : { reason: input.reason }),
           ...(input.comment === undefined ? {} : { comment: input.comment }),
           ...(input.excerpt === undefined ? {} : { excerpt: input.excerpt }),
+          ...(input.bucket === undefined ? {} : { bucket: input.bucket }),
+          ...(input.traceSignals === undefined ? {} : { traceSignals: input.traceSignals }),
           createdAt: new Date().toISOString()
         };
 

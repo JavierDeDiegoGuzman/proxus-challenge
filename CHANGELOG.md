@@ -13,6 +13,7 @@ parte que más me interesa contar.
 
 | Sección | De qué va |
 | --- | --- |
+| [0. v2, después de que Dani lo usara](#0-v2-después-de-que-dani-lo-usara) | La tool call que se colaba, medida antes y después, y los otros tres puntos |
 | [1. Fiabilidad del tutor](#1-fiabilidad-del-tutor) | Trazas, atribución de fallo, grounding y feedback |
 | [2. Evaluación](#2-evaluación) | Las tres suites, cómo se corrigen y por qué así |
 | [3. Memoria del alumno](#3-memoria-del-alumno) | Qué recuerda, cómo se llena y cómo se borra |
@@ -23,6 +24,106 @@ parte que más me interesa contar.
 | [8. Los fallos que encontré](#8-los-fallos-que-encontré) | Seis, y cómo llegué a cada uno |
 | [9. Verificación](#9-verificación) | Qué he ejecutado y con qué resultado |
 | [10. Pendiente](#10-pendiente) | Qué haría con más tiempo |
+
+---
+
+## 0. v2, después de que Dani lo usara
+
+Dani usó la entrega como alumno y me encontró cuatro cosas: la llamada a la tool llegaba
+como respuesta en conversaciones normales (más con los modelos 3.x), el pulgar no hacía
+nada, el panel de la nota no se podía ensanchar y el quiz se anunciaba pero no se podía
+abrir desde el chat. Primero medí el fallo sin tocar nada y luego lo arreglé con las mismas
+pruebas delante.
+
+### Lo que medí
+`evals/harness-robustness.eval.ts`, `evals/conversations.ts`, `evals/detectors.ts`, `scripts/eval-matrix.mjs`
+
+- **Mi suite de escenarios daba 10 de 10 y no veía el fallo.** Cada caso era una pregunta
+  suelta, un modelo y una ejecución, y el fallo sale en conversaciones largas.
+- **Eval de robustez:** 4 conversaciones de 6 a 8 turnos con el historial real de turno a
+  turno, PDFs reales (uno en catalán) y la petición literal de Dani, «crea 20 preguntas test
+  de física». Cada turno se guarda al acabar, así que una ejecución cortada por cuota no se
+  pierde.
+- **Matriz de modelos:** un proceso por modelo, con repeticiones e intervalos de Wilson.
+  Compara contra la ejecución anterior, reescrita con los detectores de hoy para que antes y
+  después se juzguen con las mismas reglas.
+- **Detectores probados contra fallos reales**, empezando por el texto exacto que le llegó
+  a Dani.
+- **Separo los fallos de harness de los del modelo.** Una fuga o unos pasos agotados los
+  tiene que ver la traza sola; un quiz con pocas preguntas es un juicio del modelo y ahí
+  `clean` es correcto.
+
+### Lo que encontré
+- **Fuga en el 35 % de los turnos con flash-lite y en el 78 % con 3.8-flash**, y la traza
+  marcaba `clean` 17 de 19 y 41 de 42 de esos fallos.
+- **La causa era el harness.** Le devolvía al modelo sus llamadas escritas como texto
+  (`Tool call cli: {...}`) y el modelo acababa imitándolo. Con flash-lite la fuga crecía con
+  el historial: 0 de 8 turnos sin llamadas previas, 18 de 26 con 5 a 9.
+- **Y un fallo peor que no se veía:** la llamada falsa quedaba en el historial como si se
+  hubiera ejecutado, y dos turnos después el tutor enumeraba quizzes que nunca existieron.
+- **Las 20 preguntas de física tenían otra causa.** El LaTeX con barra simple (`\omega`)
+  rompía el JSON del comando y el modelo se gastaba los pasos intentando depurarlo.
+
+### Lo que cambié
+`harness/session.ts`, `harness/message.ts`, `agents/gemini.ts`, `observability/`, `harness/json-payload.ts`
+
+- **Llamadas y resultados como partes nativas**, emparejadas por id y con la thought
+  signature de Gemini. Es el arreglo de la causa.
+- **El adaptador lee todas las llamadas de una respuesta**, no solo la primera, y descarta
+  el razonamiento marcado como `thought`.
+- **Si el historial empieza con una llamada, el adaptador abre con un turno de usuario.**
+  Gemini devuelve 400 si no; lo sacó la suite de escenarios.
+- **Red de seguridad medida aparte:** si el modelo escribe una llamada como texto, esa
+  respuesta no llega al alumno ni entra en el historial y se le vuelve a pedir. Señales
+  nuevas en la traza: `tool-call-as-text`, `answer-withheld` y `budget-wrap-up`.
+- **El detector de fugas vive en observabilidad** y lo usan el harness y las evals, para
+  que el producto y su medida no se separen.
+- **`repairLatexEscapes`:** dobla la barra de LaTeX dentro del JSON. Incluye los comandos
+  que empiezan por una letra de escape válida, porque `\theta` parseaba como tabulador y
+  rompía la fórmula sin avisar.
+- **Al agotar los pasos, una última llamada sin herramientas** para que el tutor diga lo que
+  ha conseguido. Nunca se muestra la salida cruda de una tool como respuesta.
+- **Errores del modelo en español** para el alumno; el error del proveedor va a la traza.
+
+### Los otros tres puntos
+`tutor-chat-service.ts`, `feedback/triage.ts`, `web/src/components/`
+
+- **Tarjeta «Hacer el quiz» en el chat.** Sale de un evento `artifact` del stream, no del
+  texto: si el modelo dice que creó algo que no existe, no hay botón. El id no pasa nunca
+  por el contexto del modelo.
+- **Panel redimensionable arrastrando el borde**, con el ancho guardado, y ampliable a
+  pantalla completa sin perder la conversación. `Esc` reduce y luego cierra.
+- **El pulgar abajo pregunta qué ha fallado** y ofrece otra respuesta. El voto se cruza con
+  su traza al llegar y queda clasificado: harness, modelo o punto ciego de la traza.
+- **`feedback:triage`** convierte los votos negativos en candidatos a caso de eval con la
+  pregunta real.
+
+### Resultado
+Matriz final, 54 turnos por modelo, 2 repeticiones, mismas pruebas que la línea base.
+
+| | flash-lite antes | flash-lite ahora | 3.8-flash antes | 3.8-flash ahora |
+| --- | --- | --- | --- | --- |
+| La llamada llega al alumno como texto | 35 % | **0 %** | 78 % | **0 %** |
+| Veces que actuó la red de seguridad | | **0** | | **0** |
+| Quiz o test pedido y no creado | 54 % | **0 %** | 82 % | **4 %** |
+| Turnos con algún fallo | 41 % | **4 %** | 78 % | **6 %** |
+| Fallos de harness que la traza da por `clean` | 17 de 19 | **0** | 41 de 42 | **0** |
+| Escenarios | 10/10 | 9/10 | 8/10 | **10/10** |
+
+- **La red de seguridad no actuó ni una vez en 108 turnos**, así que la fuga la quita el
+  arreglo de la causa y no un filtro.
+- **Lo que queda:** con 3.8 las 20 preguntas de física salen como quiz y no como test (no
+  cambié el criterio tras ver el resultado), un turno donde 3.8 pregunta antes de crear, un
+  falso positivo de un detector heurístico, el escenario de memoria que a veces no guarda
+  la nota y `gemini-2.5-flash` sin medir porque da 404 con mi clave.
+
+### Cómo comprobarlo
+- `pnpm --filter @proxus/server run test:unit`: 78 aserciones sin API key, incluido un
+  modelo guionizado que reproduce la fuga y el stream del evento `artifact`.
+- `pnpm --filter @proxus/server run eval:tutor:robustness`: robustez con un modelo
+  (`GEMINI_MODEL`, `REPEATS`, `ONLY`).
+- `pnpm --filter @proxus/server run eval:matrix`: todos los modelos y el antes y el después.
+- `pnpm --filter @proxus/server run feedback:triage`: votos a candidatos de eval.
 
 ---
 

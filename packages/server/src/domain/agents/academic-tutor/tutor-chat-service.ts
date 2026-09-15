@@ -1,7 +1,8 @@
 import { Context, Effect, Layer, Stream } from "effect";
 import { LanguageModel } from "effect/unstable/ai";
 import type { TutorChatRequest, TutorChatResponse, TutorChatStreamEvent } from "@proxus/shared";
-import { ArtifactRepository } from "../../artifacts/artifact.ts";
+import { ArtifactRepository, type Artifact, type ArtifactRepository as ArtifactRepositoryType } from "../../artifacts/artifact.ts";
+import type { AgentMessage } from "../harness/message.ts";
 import { MaterialRepository } from "../../materials/material.ts";
 import { ProfileRepository } from "../../student/profile.ts";
 import { TraceRepository, type AgentTrace } from "../../observability/trace.ts";
@@ -70,12 +71,39 @@ export const TutorChatServiceLive = Layer.effect(
           yield* recordTrace(trace);
         });
 
-        return session.stream(sessionInput(input, onTrace)).pipe(
-          Stream.map((message): TutorChatStreamEvent => ({ type: "message", message })),
+        // Artifacts created by this run, reported to the chat as they happen.
+        //
+        // A reviewer found that the tutor announced a quiz in the chat with no
+        // way to open it from there. The id the button needs is exactly what the
+        // model must not see (it used to repeat it to the student), so it does
+        // not come from the conversation: the repository handed to this run's
+        // harness records what it creates, and the stream carries that beside
+        // the messages, where only the UI reads it.
+        const created: Artifact[] = [];
+        const recordingArtifacts: ArtifactRepositoryType = {
+          ...artifactRepository,
+          createArtifact: (artifact) => artifactRepository.createArtifact(artifact).pipe(
+            Effect.tap((stored) => Effect.sync(() => created.push(stored)))
+          )
+        };
+        const runHarness = makeAcademicTutorHarness(materialRepository, recordingArtifacts, profileRepository);
+
+        const eventsFor = (message: AgentMessage): readonly TutorChatStreamEvent[] => {
+          const events: TutorChatStreamEvent[] = [{ type: "message", message }];
+          if (message.role === "tool-result") {
+            for (const artifact of created.splice(0)) {
+              events.push({ type: "artifact", artifact: { id: artifact.id, kind: artifact.kind, title: artifact.title } });
+            }
+          }
+          return events;
+        };
+
+        return AgentSession.make(runHarness).stream(sessionInput(input, onTrace)).pipe(
+          Stream.flatMap((message) => Stream.fromIterable(eventsFor(message))),
           Stream.concat(Stream.fromEffect(Effect.sync((): TutorChatStreamEvent =>
             traceId === undefined ? { type: "done" } : { type: "done", traceId }
           ))),
-          Stream.provide(harness.layer)
+          Stream.provide(runHarness.layer)
         );
       }
     };

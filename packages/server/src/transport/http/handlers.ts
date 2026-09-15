@@ -5,6 +5,8 @@ import { TutorChatService } from "../../domain/agents/academic-tutor/tutor-chat-
 import { ArtifactRepository, type Artifact } from "../../domain/artifacts/artifact.ts";
 import { MaterialRepository } from "../../domain/materials/material.ts";
 import { FeedbackRepository } from "../../domain/feedback/feedback.ts";
+import { triageFeedback } from "../../domain/feedback/triage.ts";
+import { TraceRepository } from "../../domain/observability/trace.ts";
 import { DEFAULT_STUDENT_ID, ProfileRepository } from "../../domain/student/profile.ts";
 import { notesFromAttempt } from "../../domain/student/learning-signals.ts";
 
@@ -83,8 +85,25 @@ export const FeedbackHttpHandlers = HttpApiBuilder.group(
   "feedback",
   Effect.fn(function* (handlers) {
     const feedback = yield* FeedbackRepository;
+    const traces = yield* TraceRepository;
 
-    return handlers.handle("submit", ({ payload }) => feedback.submit(payload).pipe(Effect.orDie));
+    // The rating is joined to its trace when it arrives, so the stored record
+    // already says where it points (harness, model, or a blind spot of the
+    // trace) instead of waiting for someone to cross two files by hand.
+    return handlers.handle("submit", ({ payload }) => Effect.gen(function* () {
+      const trace = payload.traceId === undefined
+        ? undefined
+        : yield* traces.list().pipe(
+            Effect.map((all) => all.find((candidate) => candidate.traceId === payload.traceId)),
+            Effect.catch(() => Effect.succeed(undefined))
+          );
+
+      return yield* feedback.submit({
+        ...payload,
+        bucket: triageFeedback(payload, trace),
+        ...(trace === undefined ? {} : { traceSignals: trace.signals })
+      });
+    }).pipe(Effect.orDie));
   })
 );
 

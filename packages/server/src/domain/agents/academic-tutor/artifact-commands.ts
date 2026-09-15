@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
 import * as AgentCli from "../harness/index.ts";
-import { repairInvalidQuoteEscapes } from "../harness/json-payload.ts";
+import { repairJsonPayload } from "../harness/json-payload.ts";
 import {
   Artifact,
   ArtifactAttempt,
@@ -120,14 +120,14 @@ const renderCreatedArtifact = (artifact: Artifact) => {
 };
 
 const decodeCreateArtifactInput = (json: string) =>
-  Schema.decodeUnknownEffect(UnknownFromJson)(repairInvalidQuoteEscapes(json)).pipe(
+  Schema.decodeUnknownEffect(UnknownFromJson)(repairJsonPayload(json)).pipe(
     Effect.map(normalizeCreateArtifactInput),
     Effect.flatMap(Schema.decodeUnknownEffect(CreateArtifactInput)),
     Effect.mapError((reason) => new ArtifactRepositorySerializationError({ reason }))
   );
 
 const decodeSubmitAttemptInput = (json: string) =>
-  Schema.decodeUnknownEffect(SubmitAttemptInputFromJson)(repairInvalidQuoteEscapes(json)).pipe(
+  Schema.decodeUnknownEffect(SubmitAttemptInputFromJson)(repairJsonPayload(json)).pipe(
     Effect.mapError((reason) => new ArtifactRepositorySerializationError({ reason }))
   );
 

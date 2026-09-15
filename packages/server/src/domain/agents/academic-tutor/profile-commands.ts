@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
 import * as AgentCli from "../harness/index.ts";
-import { repairInvalidQuoteEscapes } from "../harness/json-payload.ts";
+import { repairJsonPayload } from "../harness/json-payload.ts";
 import {
   renderProfile,
   type AddProfileNoteInput,
@@ -27,7 +27,7 @@ const renderProfileError = (error: ProfileRepositoryStorageError | { readonly _t
   `No se pudo acceder al perfil del estudiante: ${String("reason" in error ? error.reason : error._tag)}`;
 
 const decodeRememberInput = (json: string) =>
-  Schema.decodeUnknownEffect(RememberInputFromJson)(repairInvalidQuoteEscapes(json)).pipe(
+  Schema.decodeUnknownEffect(RememberInputFromJson)(repairJsonPayload(json)).pipe(
     Effect.map((decoded): readonly AddProfileNoteInput[] =>
       (Array.isArray(decoded) ? decoded : [decoded]).map((note) => ({
         kind: note.kind,

@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { repairInvalidQuoteEscapes } from "./json-payload.ts";
+import { repairInvalidQuoteEscapes, repairJsonPayload } from "./json-payload.ts";
 
 /**
  * Deterministic tests for the JSON repair applied to artifact payloads.
@@ -50,6 +50,44 @@ check("repairs several escaped apostrophes in one payload", () => {
   const parsed = JSON.parse(repairInvalidQuoteEscapes(broken));
   assert.equal(parsed.a, "<class 'int'>");
   assert.equal(parsed.b, "<class 'float'>");
+});
+
+console.log("harness.json-payload.repairJsonPayload (LaTeX)");
+
+// Written in JSON source form: a single backslash in the JSON text is "\\" here.
+check("repara una fórmula con un escape inválido para JSON", () => {
+  const broken = '{"prompt":"¿Qué representa $\\omega$?"}';
+  assert.throws(() => JSON.parse(broken));
+  assert.equal(JSON.parse(repairJsonPayload(broken)).prompt, "¿Qué representa $\\omega$?");
+});
+
+check("no deja que \\theta se convierta en un tabulador", () => {
+  const silent = '{"prompt":"El ángulo $\\theta$ y $\\frac{1}{2}$"}';
+  assert.ok(JSON.parse(silent).prompt.includes("\t"), "sin reparar, JSON lo lee como tabulador");
+  assert.equal(JSON.parse(repairJsonPayload(silent)).prompt, "El ángulo $\\theta$ y $\\frac{1}{2}$");
+});
+
+check("un salto de línea antes de una palabra normal sigue siendo un salto de línea", () => {
+  const note = '{"markdown":"# Tema\\nnecesitas repasar\\nEl modelo OSI"}';
+  assert.equal(JSON.parse(repairJsonPayload(note)).markdown, "# Tema\nnecesitas repasar\nEl modelo OSI");
+});
+
+check("respeta unicode, comillas escapadas y barras ya dobladas", () => {
+  const json = '{"a":"for\\u00e7a","b":"dijo \\"hola\\"","c":"$\\\\alpha$"}';
+  const parsed = JSON.parse(repairJsonPayload(json));
+  assert.equal(parsed.a, "força");
+  assert.equal(parsed.b, 'dijo "hola"');
+  assert.equal(parsed.c, "$\\alpha$");
+});
+
+check("repara delimitadores y espacios de LaTeX", () => {
+  const broken = '{"prompt":"$a_n = \\omega^2 \\, r$ y \\(v\\)"}';
+  assert.equal(JSON.parse(repairJsonPayload(broken)).prompt, "$a_n = \\omega^2 \\, r$ y \\(v\\)");
+});
+
+check("apóstrofo escapado y LaTeX en el mismo payload", () => {
+  const broken = '{"prompt":"l\\\'angle $\\psi$"}';
+  assert.equal(JSON.parse(repairJsonPayload(broken)).prompt, "l'angle $\\psi$");
 });
 
 console.log(`\n  ${passed} assertions passed`);

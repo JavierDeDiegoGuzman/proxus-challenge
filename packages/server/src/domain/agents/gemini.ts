@@ -24,14 +24,18 @@ const FunctionCall = Schema.Struct({
 
 const GeminiPart = Schema.Struct({
   text: Schema.optional(Schema.String),
-  functionCall: Schema.optional(FunctionCall)
+  functionCall: Schema.optional(FunctionCall),
+  // Thinking models return their reasoning as text parts marked `thought`.
+  thought: Schema.optional(Schema.Boolean),
+  thoughtSignature: Schema.optional(Schema.String)
 });
 
 const GeminiResponse = Schema.Struct({
   candidates: Schema.optional(Schema.Array(Schema.Struct({
     content: Schema.optional(Schema.Struct({
       parts: Schema.optional(Schema.Array(GeminiPart))
-    }))
+    })),
+    finishReason: Schema.optional(Schema.String)
   })))
 });
 
@@ -68,34 +72,81 @@ const toAiError = (description: string) =>
 
 type GeminiContentPart =
   | { readonly text: string }
-  | { readonly inlineData: { readonly mimeType: string; readonly data: string } };
+  | { readonly inlineData: { readonly mimeType: string; readonly data: string } }
+  | {
+      readonly functionCall: { readonly name: string; readonly args: unknown };
+      readonly thoughtSignature?: string;
+    }
+  | { readonly functionResponse: { readonly name: string; readonly response: Record<string, unknown> } };
 
 interface GeminiTextContent {
   readonly role: "user" | "model";
   readonly parts: readonly GeminiContentPart[];
 }
 
-const messageText = (message: LanguageModel.ProviderOptions["prompt"]["content"][number]) =>
-  messageParts(message).flatMap((part) => "text" in part ? [part.text] : []).join("\n");
+type PromptMessage = LanguageModel.ProviderOptions["prompt"]["content"][number];
 
-const messageParts = (message: LanguageModel.ProviderOptions["prompt"]["content"][number]): readonly GeminiContentPart[] => {
+/**
+ * Placeholder Google documents for function calls that have no signature of
+ * their own, such as calls injected into a history or stored before signatures
+ * were kept. Gemini 3 models reject a history with an unsigned function call.
+ */
+const SKIP_SIGNATURE = "skip_thought_signature_validator";
+
+const requiresSignatures = (model: string) => /^gemini-3/.test(model);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const signatureOf = (options: unknown) => {
+  const google = isRecord(options) ? options["google"] : undefined;
+  const signature = isRecord(google) ? google["thoughtSignature"] : undefined;
+  return typeof signature === "string" ? signature : undefined;
+};
+
+const messageText = (message: PromptMessage) =>
+  messageParts(message, "").flatMap((part) => "text" in part ? [part.text] : []).join("\n");
+
+const messageParts = (message: PromptMessage, model: string): readonly GeminiContentPart[] => {
   if (typeof message.content === "string") {
     return [{ text: message.content }];
   }
 
-  return message.content.flatMap((part): readonly GeminiContentPart[] => {
-    if (part.type === "text") {
-      return [{ text: part.text }];
-    }
+  const parts = message.content as unknown as ReadonlyArray<{ readonly type: string } & Record<string, unknown>>;
 
-    if (part.type === "file") {
-      const data = fileDataToBase64(part.data);
-      return data === undefined
-        ? []
-        : [{ inlineData: { mimeType: part.mediaType, data } }];
+  return parts.flatMap((part): readonly GeminiContentPart[] => {
+    switch (part.type) {
+      case "text":
+        return [{ text: String(part["text"]) }];
+      case "file": {
+        const data = fileDataToBase64(part["data"] as string | Uint8Array | URL);
+        return data === undefined
+          ? []
+          : [{ inlineData: { mimeType: String(part["mediaType"]), data } }];
+      }
+      case "tool-call": {
+        // Sent back as the model sent it: a function call, with the thought
+        // signature it came with. Writing it as text is what taught models to
+        // answer students with tool calls.
+        const signature = signatureOf(part["options"]) ?? (requiresSignatures(model) ? SKIP_SIGNATURE : undefined);
+        return [{
+          functionCall: { name: String(part["name"]), args: isRecord(part["params"]) ? part["params"] : {} },
+          ...(signature === undefined ? {} : { thoughtSignature: signature })
+        }];
+      }
+      case "tool-result": {
+        const result = part["result"];
+        return [{
+          functionResponse: {
+            name: String(part["name"]),
+            response: part["isFailure"] === true ? { error: result } : { result }
+          }
+        }];
+      }
+      default:
+        // Reasoning and approval parts have no Gemini counterpart in a request.
+        return [];
     }
-
-    return [];
   });
 };
 
@@ -119,13 +170,46 @@ const promptSystemInstruction = (prompt: LanguageModel.ProviderOptions["prompt"]
     : { parts: [{ text }] };
 };
 
-const promptContents = (prompt: LanguageModel.ProviderOptions["prompt"]): readonly GeminiTextContent[] =>
-  prompt.content
-    .filter((message) => message.role !== "system")
-    .map((message) => ({
-      role: message.role === "assistant" ? "model" : "user",
-      parts: messageParts(message)
-    }));
+/**
+ * Conversation contents for Gemini.
+ *
+ * Tool results travel as a user turn, as Gemini expects, and consecutive turns
+ * with the same role are merged: a tool result followed by the rendered pages
+ * it produced becomes one user turn instead of two in a row.
+ */
+export const promptContents = (prompt: LanguageModel.ProviderOptions["prompt"], model: string): readonly GeminiTextContent[] => {
+  const contents: { role: "user" | "model"; parts: GeminiContentPart[] }[] = [];
+
+  for (const message of prompt.content) {
+    if (message.role === "system") {
+      continue;
+    }
+
+    const role = message.role === "assistant" ? "model" : "user";
+    const parts = messageParts(message, model);
+    if (parts.length === 0) {
+      continue;
+    }
+
+    const last = contents.at(-1);
+    if (last !== undefined && last.role === role) {
+      last.parts.push(...parts);
+    } else {
+      contents.push({ role, parts: [...parts] });
+    }
+  }
+
+  // Gemini rejects a conversation whose first turn is the model's, with a 400.
+  // Once tool calls travel as native parts, a history that opens with one (a
+  // material injected as an earlier `materials view`) starts on a model turn.
+  // Found by the scenario suite: the grounding cases failed with a model error
+  // until a user turn was put in front.
+  if (contents[0]?.role === "model") {
+    contents.unshift({ role: "user", parts: [{ text: "(Contexto previo de la conversación.)" }] });
+  }
+
+  return contents;
+};
 
 const geminiUrl = (model: string, apiKey: string) =>
   `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
@@ -173,8 +257,15 @@ const geminiTools = (tools: LanguageModel.ProviderOptions["tools"]) =>
   tools.length === 0 ? [] : [{ functionDeclarations: toolDeclarations(tools) }];
 
 const toolChoiceConfig = (options: LanguageModel.ProviderOptions) => {
-  if (options.toolChoice === "none" || options.tools.length === 0) {
+  if (options.tools.length === 0) {
     return undefined;
+  }
+
+  // Tools stay declared, because the history holds function calls, but the
+  // model is not allowed to call one. Used for the wrap-up answer after the
+  // step budget runs out.
+  if (options.toolChoice === "none") {
+    return { mode: "NONE" };
   }
 
   if (options.toolChoice === "required") {
@@ -211,59 +302,64 @@ const toolConfig = (options: LanguageModel.ProviderOptions) => {
     : { functionCallingConfig };
 };
 
-const requestBody = (options: LanguageModel.ProviderOptions) => ({
+const requestBody = (options: LanguageModel.ProviderOptions, model: string) => ({
   systemInstruction: promptSystemInstruction(options.prompt),
-  contents: promptContents(options.prompt),
+  contents: promptContents(options.prompt, model),
   tools: geminiTools(options.tools),
   toolConfig: toolConfig(options)
 });
 
-const firstFunctionCall = (parts: ReadonlyArray<GeminiPart>) =>
-  parts.find((part) => part.functionCall?.name !== undefined)?.functionCall;
-
 const decodeGeminiResponse = (json: unknown) =>
   Schema.decodeUnknownSync(GeminiResponse)(json);
 
-const toResponseParts = (
+/**
+ * Response parts for the agent loop.
+ *
+ * Three changes from the first version, each one a way the old one lost
+ * information. Every function call in the response is returned, not only the
+ * first, so a model that asks for two tools in one step gets both. The thought
+ * signature is kept on the call so it can be sent back with it. And text parts
+ * marked as `thought` are dropped: they are the model's reasoning, not an answer
+ * for the student.
+ */
+export const toResponseParts = (
   parts: ReadonlyArray<GeminiPart>,
   tools: LanguageModel.ProviderOptions["tools"]
 ) => {
-  const functionCall = firstFunctionCall(parts);
+  const functionCalls = parts.filter((part) => part.functionCall?.name !== undefined);
 
-  if (functionCall?.name === undefined) {
-    return parts.flatMap((part) => part.text === undefined ? [] : [Response.makePart("text", { text: part.text })]);
+  if (functionCalls.length === 0) {
+    return parts.flatMap((part) =>
+      part.text === undefined || part.thought === true ? [] : [Response.makePart("text", { text: part.text })]
+    );
   }
 
   const toolNames = new Set(tools.map((tool) => tool.name));
 
-  const toolCall = toolNames.has(functionCall.name)
-    ? {
-        name: functionCall.name,
-        params: functionCall.args ?? {}
-      }
-    : toolNames.has("load_skill")
-      ? {
-          name: "load_skill",
-          params: { name: functionCall.name }
-        }
-      : {
-          name: functionCall.name,
-          params: functionCall.args ?? {}
-        };
+  return functionCalls.map((part) => {
+    const name = part.functionCall?.name ?? "";
+    const args = part.functionCall?.args ?? {};
 
-  if (!toolNames.has(toolCall.name)) {
-    const availableTools = tools.map((tool) => tool.name).join(", ");
-    throw new Error(`Invalid tool call "${functionCall.name}". Available tools: ${availableTools}.`);
-  }
+    // Models sometimes call a skill by its name as if it were a function.
+    const toolCall = toolNames.has(name)
+      ? { name, params: args }
+      : toolNames.has("load_skill")
+        ? { name: "load_skill", params: { name } }
+        : { name, params: args };
 
-  return [
-    Response.makePart("tool-call", {
+    if (!toolNames.has(toolCall.name)) {
+      const availableTools = tools.map((tool) => tool.name).join(", ");
+      throw new Error(`Invalid tool call "${name}". Available tools: ${availableTools}.`);
+    }
+
+    return Response.makePart("tool-call", {
       id: `call_${crypto.randomUUID()}`,
       name: toolCall.name,
       params: toolCall.params,
-      providerExecuted: false
-    })
-  ];
+      providerExecuted: false,
+      ...(part.thoughtSignature === undefined ? {} : { metadata: { google: { thoughtSignature: part.thoughtSignature } } })
+    });
+  });
 };
 
 export const GeminiLanguageModelLive = Layer.effect(
@@ -278,7 +374,7 @@ export const GeminiLanguageModelLive = Layer.effect(
             const response = await fetch(geminiUrl(config.model, config.apiKey), {
               method: "POST",
               headers: { "content-type": "application/json" },
-              body: JSON.stringify(requestBody(options)),
+              body: JSON.stringify(requestBody(options, config.model)),
               signal
             });
 

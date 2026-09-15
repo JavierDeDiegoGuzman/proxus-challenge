@@ -1,5 +1,5 @@
 import { useAtomRefresh } from "@effect/atom-react";
-import type { AgentMessage, FeedbackRating } from "@proxus/shared";
+import type { AgentMessage, ArtifactSummary, FeedbackRating, FeedbackReason } from "@proxus/shared";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import "streamdown/styles.css";
 import { Markdown } from "./Markdown.tsx";
@@ -65,14 +65,39 @@ const followUps = (lastAnswer: string): readonly string[] => {
   return ["Explícamelo más simple", "Ponme un ejemplo", "Hazme un quiz de esto"];
 };
 
+const feedbackReasons: readonly { readonly value: FeedbackReason; readonly label: string }[] = [
+  { value: "broken", label: "Salió algo roto o raro" },
+  { value: "wrong", label: "Es incorrecta" },
+  { value: "not-done", label: "No hizo lo que pedí" },
+  { value: "unclear", label: "No se entiende" },
+  { value: "other", label: "Otra cosa" }
+];
+
+/**
+ * What happened to a rating.
+ *
+ * The first version stored the thumb and showed nothing else, so from the
+ * student's side it did nothing. Now a thumbs-down asks what went wrong, says
+ * what will be done with it, and offers the one thing the student actually
+ * wants at that moment: another answer.
+ */
+interface FeedbackState {
+  readonly rating: FeedbackRating;
+  readonly status: "choosing" | "sending" | "saved" | "error";
+}
+
+const withoutFrom = <T,>(record: Record<number, T>, from: number): Record<number, T> =>
+  Object.fromEntries(Object.entries(record).filter(([key]) => Number(key) < from)) as Record<number, T>;
+
 interface ChatProps {
   readonly sidebarOpen: boolean;
   readonly onToggleSidebar: () => void;
   readonly theme: "dark" | "light";
   readonly onToggleTheme: () => void;
+  readonly onOpenArtifact: (artifactId: string) => void;
 }
 
-export function Chat({ sidebarOpen, onToggleSidebar, theme, onToggleTheme }: ChatProps) {
+export function Chat({ sidebarOpen, onToggleSidebar, theme, onToggleTheme, onOpenArtifact }: ChatProps) {
   const [messages, setMessages] = useState<readonly AgentMessage[]>([]);
   const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
@@ -80,7 +105,9 @@ export function Chat({ sidebarOpen, onToggleSidebar, theme, onToggleTheme }: Cha
   // Message index -> trace of the run that produced it, so a rating can be
   // joined to what the agent actually did.
   const [traceByIndex, setTraceByIndex] = useState<Record<number, string>>({});
-  const [ratingByIndex, setRatingByIndex] = useState<Record<number, FeedbackRating>>({});
+  const [feedbackByIndex, setFeedbackByIndex] = useState<Record<number, FeedbackState>>({});
+  // Message index -> artifacts created by the run that produced that answer.
+  const [artifactsByIndex, setArtifactsByIndex] = useState<Record<number, readonly ArtifactSummary[]>>({});
   // True while the newest answer is still being revealed, so the follow-up
   // chips wait for it to finish instead of appearing over a half-written reply.
   const [isTyping, setIsTyping] = useState(false);
@@ -96,7 +123,12 @@ export function Chat({ sidebarOpen, onToggleSidebar, theme, onToggleTheme }: Cha
     }
   }, []);
 
-  const submit = async (nextInput: string) => {
+  /**
+   * Sends a message. `history` replaces the conversation before it, which is
+   * how an answer is regenerated: the conversation is cut back to just before
+   * the question and the question is asked again.
+   */
+  const submit = async (nextInput: string, history: readonly AgentMessage[] = messages) => {
     const trimmed = nextInput.trim();
     if (trimmed.length === 0 || isSending) {
       return;
@@ -112,24 +144,42 @@ export function Chat({ sidebarOpen, onToggleSidebar, theme, onToggleTheme }: Cha
 
     // Index this run's messages will occupy, so the trace can be mapped back
     // onto the right bubble once the run reports it.
-    const baseIndex = messages.length;
+    const baseIndex = history.length;
+    if (history !== messages) {
+      setMessages(history);
+      setTraceByIndex((current) => withoutFrom(current, baseIndex));
+      setFeedbackByIndex((current) => withoutFrom(current, baseIndex));
+      setArtifactsByIndex((current) => withoutFrom(current, baseIndex));
+    }
+
     const appended: AgentMessage[] = [];
+    const created: ArtifactSummary[] = [];
 
     try {
       for await (const event of streamTutorMessage({
         input: trimmed,
-        messages,
+        messages: history,
         maxSteps: 8
       })) {
+        if (event.type === "artifact") {
+          created.push(event.artifact);
+          refreshArtifacts();
+          continue;
+        }
+
         if (event.type === "done") {
-          const traceId = event.traceId;
-          if (traceId !== undefined) {
-            const lastAssistant = appended.reduce(
-              (found, message, index) => (message.role === "assistant" ? index : found),
-              -1
-            );
-            if (lastAssistant >= 0) {
-              setTraceByIndex((current) => ({ ...current, [baseIndex + lastAssistant]: traceId }));
+          const lastAssistant = appended.reduce(
+            (found, message, index) => (message.role === "assistant" ? index : found),
+            -1
+          );
+          if (lastAssistant >= 0) {
+            const answerIndex = baseIndex + lastAssistant;
+            const traceId = event.traceId;
+            if (traceId !== undefined) {
+              setTraceByIndex((current) => ({ ...current, [answerIndex]: traceId }));
+            }
+            if (created.length > 0) {
+              setArtifactsByIndex((current) => ({ ...current, [answerIndex]: [...created] }));
             }
           }
           continue;
@@ -161,19 +211,57 @@ export function Chat({ sidebarOpen, onToggleSidebar, theme, onToggleTheme }: Cha
     }
   };
 
-  const rate = async (index: number, rating: FeedbackRating, excerpt: string) => {
+  const regenerate = (answerIndex: number) => {
+    if (isSending) {
+      return;
+    }
+
+    let questionIndex = -1;
+    for (let index = answerIndex; index >= 0; index--) {
+      if (messages[index]?.role === "user") {
+        questionIndex = index;
+        break;
+      }
+    }
+
+    const question = messages[questionIndex];
+    if (question === undefined || question.role !== "user") {
+      return;
+    }
+
+    void submit(question.content, messages.slice(0, questionIndex));
+  };
+
+  const sendFeedback = async (index: number, rating: FeedbackRating, excerpt: string, reason?: FeedbackReason, comment?: string) => {
     // Optimistic: the rating is a side channel, so the UI should not wait on it
     // and a storage hiccup should not interrupt the student.
-    setRatingByIndex((current) => ({ ...current, [index]: rating }));
+    setFeedbackByIndex((current) => ({ ...current, [index]: { rating, status: "sending" } }));
     try {
-      await submitFeedback({ traceId: traceByIndex[index], rating, excerpt });
+      await submitFeedback({ traceId: traceByIndex[index], rating, reason, comment, excerpt });
+      setFeedbackByIndex((current) => ({ ...current, [index]: { rating, status: "saved" } }));
     } catch {
-      setRatingByIndex((current) => {
-        const next = { ...current };
-        delete next[index];
-        return next;
-      });
+      setFeedbackByIndex((current) => ({ ...current, [index]: { rating, status: "error" } }));
     }
+  };
+
+  const rate = (index: number, rating: FeedbackRating, excerpt: string) => {
+    const current = feedbackByIndex[index];
+
+    if (rating === "down") {
+      // A second click on the same thumb while choosing a reason cancels it.
+      if (current?.rating === "down" && current.status === "choosing") {
+        setFeedbackByIndex((state) => {
+          const next = { ...state };
+          delete next[index];
+          return next;
+        });
+        return;
+      }
+      setFeedbackByIndex((state) => ({ ...state, [index]: { rating: "down", status: "choosing" } }));
+      return;
+    }
+
+    void sendFeedback(index, "up", excerpt);
   };
 
   // Enter sends. Ctrl+Enter (or Shift+Enter) inserts a line break.
@@ -203,6 +291,7 @@ export function Chat({ sidebarOpen, onToggleSidebar, theme, onToggleTheme }: Cha
   const lastVisible = visible.at(-1);
   const showThinking = isSending && (lastVisible === undefined || lastVisible.role === "user");
   const lastIndex = messages.length - 1;
+  const lastAssistantIndex = messages.reduce((found, message, index) => (message.role === "assistant" ? index : found), -1);
   const showFollowUps = !isSending
     && !isTyping
     && lastVisible !== undefined
@@ -257,9 +346,10 @@ export function Chat({ sidebarOpen, onToggleSidebar, theme, onToggleTheme }: Cha
             onClick={() => {
               setMessages([]);
               setTraceByIndex({});
-              setRatingByIndex({});
+              setFeedbackByIndex({});
+              setArtifactsByIndex({});
             }}
-            disabled={messages.length === 0}
+            disabled={messages.length === 0 || isSending}
           >
             Vaciar chat
           </button>
@@ -294,8 +384,13 @@ export function Chat({ sidebarOpen, onToggleSidebar, theme, onToggleTheme }: Cha
                   <MessageBubble
                     key={index}
                     message={message}
-                    rating={ratingByIndex[index]}
-                    onRate={(rating) => void rate(index, rating, message.role === "assistant" ? message.content : "")}
+                    feedback={feedbackByIndex[index]}
+                    artifacts={artifactsByIndex[index] ?? []}
+                    canRegenerate={index === lastAssistantIndex && !isSending}
+                    onRate={(rating) => rate(index, rating, message.role === "assistant" ? message.content : "")}
+                    onSendReason={(reason, comment) => void sendFeedback(index, "down", message.role === "assistant" ? message.content : "", reason, comment)}
+                    onRegenerate={() => regenerate(index)}
+                    onOpenArtifact={onOpenArtifact}
                     onGrow={scrollToBottom}
                     onTypingChange={index === lastIndex ? setIsTyping : undefined}
                   />
@@ -422,10 +517,26 @@ function useTypewriter(text: string, enabled: boolean) {
   return shown;
 }
 
-function MessageBubble({ message, rating, onRate, onGrow, onTypingChange }: {
+function MessageBubble({
+  message,
+  feedback,
+  artifacts,
+  canRegenerate,
+  onRate,
+  onSendReason,
+  onRegenerate,
+  onOpenArtifact,
+  onGrow,
+  onTypingChange
+}: {
   readonly message: AgentMessage;
-  readonly rating: FeedbackRating | undefined;
+  readonly feedback: FeedbackState | undefined;
+  readonly artifacts: readonly ArtifactSummary[];
+  readonly canRegenerate: boolean;
   readonly onRate: (rating: FeedbackRating) => void;
+  readonly onSendReason: (reason: FeedbackReason, comment: string) => void;
+  readonly onRegenerate: () => void;
+  readonly onOpenArtifact: (artifactId: string) => void;
   readonly onGrow: () => void;
   readonly onTypingChange?: ((typing: boolean) => void) | undefined;
 }) {
@@ -434,11 +545,12 @@ function MessageBubble({ message, rating, onRate, onGrow, onTypingChange }: {
   const isAssistant = message.role === "assistant";
   const content = isVisible(message) ? message.content : "";
   const shown = useTypewriter(content, isAssistant);
+  const typing = isAssistant && shown.length < content.length;
 
-  useEffect(onGrow, [shown, onGrow]);
+  useEffect(onGrow, [shown, onGrow, feedback, artifacts.length]);
   useEffect(() => {
-    onTypingChange?.(isAssistant && shown.length < content.length);
-  }, [shown, content, isAssistant, onTypingChange]);
+    onTypingChange?.(typing);
+  }, [typing, onTypingChange]);
 
   if (!isVisible(message)) {
     return null;
@@ -464,18 +576,84 @@ function MessageBubble({ message, rating, onRate, onGrow, onTypingChange }: {
       <div className="max-w-none text-[15px] text-slate-200 leading-8">
         <Markdown>{shown}</Markdown>
       </div>
-      <MessageActions content={content} rating={rating} onRate={onRate} />
+      {!typing && artifacts.length > 0 && <ArtifactCards artifacts={artifacts} onOpen={onOpenArtifact} />}
+      <MessageActions
+        content={content}
+        feedback={feedback}
+        canRegenerate={canRegenerate}
+        onRate={onRate}
+        onRegenerate={onRegenerate}
+      />
+      {feedback !== undefined && feedback.rating === "down" && (
+        <FeedbackPanel
+          feedback={feedback}
+          canRegenerate={canRegenerate}
+          onSend={onSendReason}
+          onRegenerate={onRegenerate}
+        />
+      )}
     </div>
   );
 }
 
-function MessageActions({ content, rating, onRate }: {
+const artifactKindLabel: Record<ArtifactSummary["kind"], string> = {
+  note: "Nota",
+  quiz: "Quiz",
+  test: "Test"
+};
+
+const artifactAction: Record<ArtifactSummary["kind"], string> = {
+  note: "Abrir nota",
+  quiz: "Hacer el quiz",
+  test: "Hacer el test"
+};
+
+/**
+ * One card per artifact the answer created, with a button that opens it.
+ *
+ * Before this the tutor said "tienes el quiz en tu panel" and the student had
+ * to go and find it. The card comes from a stream event, not from the text, so
+ * it only appears when an artifact really exists: an answer that claims a quiz
+ * without having created one shows no button.
+ */
+function ArtifactCards({ artifacts, onOpen }: {
+  readonly artifacts: readonly ArtifactSummary[];
+  readonly onOpen: (artifactId: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {artifacts.map((artifact) => (
+        <div
+          key={artifact.id}
+          className="flex min-w-0 max-w-full items-center gap-3 rounded-2xl border border-violet-500/40 bg-violet-500/5 py-2 pr-2 pl-4"
+        >
+          <span className="min-w-0">
+            <span className="block font-medium text-[11px] text-violet-400 uppercase tracking-wide">{artifactKindLabel[artifact.kind]}</span>
+            <strong className="block truncate font-medium text-slate-100 text-sm">{artifact.title}</strong>
+          </span>
+          <button
+            type="button"
+            className="shrink-0 rounded-xl bg-violet-600 px-3 py-2 font-medium text-sm text-white transition-colors hover:bg-violet-500"
+            onClick={() => onOpen(artifact.id)}
+          >
+            {artifactAction[artifact.kind]}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function MessageActions({ content, feedback, canRegenerate, onRate, onRegenerate }: {
   readonly content: string;
-  readonly rating: FeedbackRating | undefined;
+  readonly feedback: FeedbackState | undefined;
+  readonly canRegenerate: boolean;
   readonly onRate: (rating: FeedbackRating) => void;
+  readonly onRegenerate: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const base = "grid size-7 place-items-center rounded-md transition-colors";
+  const rating = feedback?.rating;
 
   const copy = async () => {
     try {
@@ -535,6 +713,93 @@ function MessageActions({ content, rating, onRate }: {
           <path d="M17 14l-4.5 7a2 2 0 0 1-3.4-2l1.2-5H5a2 2 0 0 1-2-2.3l1.1-6A2 2 0 0 1 6 3h11" />
         </svg>
       </button>
+      {canRegenerate && (
+        <button
+          type="button"
+          className={`${base} text-slate-600 hover:bg-slate-900 hover:text-slate-300`}
+          onClick={onRegenerate}
+          aria-label="Regenerar respuesta"
+          title="Regenerar respuesta"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.6-6.4" />
+            <path d="M21 3v6h-6" />
+          </svg>
+        </button>
+      )}
+      {rating === "up" && feedback?.status === "saved" && (
+        <span className="pl-2 text-slate-500 text-xs">Gracias, nos ayuda a saber qué funciona.</span>
+      )}
+    </div>
+  );
+}
+
+function FeedbackPanel({ feedback, canRegenerate, onSend, onRegenerate }: {
+  readonly feedback: FeedbackState;
+  readonly canRegenerate: boolean;
+  readonly onSend: (reason: FeedbackReason, comment: string) => void;
+  readonly onRegenerate: () => void;
+}) {
+  const [reason, setReason] = useState<FeedbackReason | undefined>();
+  const [comment, setComment] = useState("");
+
+  if (feedback.status === "saved" || feedback.status === "error") {
+    return (
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3 text-sm">
+        <span className="text-slate-300">
+          {feedback.status === "saved"
+            ? "Gracias. Queda guardado junto a lo que hizo MagIA en esta respuesta, para convertirlo en un caso de prueba y que no se repita."
+            : "No se ha podido guardar tu valoración, pero puedes pedir otra respuesta."}
+        </span>
+        {canRegenerate && (
+          <button
+            type="button"
+            className="rounded-full bg-violet-600 px-3 py-1.5 font-medium text-white text-xs transition-colors hover:bg-violet-500"
+            onClick={onRegenerate}
+          >
+            Probar otra respuesta
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-3 rounded-2xl border border-slate-800 bg-slate-900 px-4 py-3">
+      <p className="m-0 text-slate-300 text-sm">¿Qué ha fallado?</p>
+      <div className="flex flex-wrap gap-2">
+        {feedbackReasons.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={reason === option.value}
+            className={`rounded-full border px-3 py-1.5 text-xs transition-colors ${
+              reason === option.value
+                ? "border-violet-500 bg-violet-500/15 text-slate-100"
+                : "border-slate-700 text-slate-400 hover:border-slate-500 hover:text-slate-200"
+            }`}
+            onClick={() => setReason(option.value)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center gap-2">
+        <input
+          className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 text-sm outline-none placeholder:text-slate-500 focus:border-violet-500"
+          value={comment}
+          onChange={(event) => setComment(event.currentTarget.value)}
+          placeholder="Si quieres, cuéntanos algo más (opcional)"
+        />
+        <button
+          type="button"
+          disabled={reason === undefined || feedback.status === "sending"}
+          className="shrink-0 rounded-xl bg-violet-600 px-3 py-2 font-medium text-sm text-white transition-colors hover:bg-violet-500 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
+          onClick={() => reason !== undefined && onSend(reason, comment)}
+        >
+          {feedback.status === "sending" ? "Enviando…" : "Enviar"}
+        </button>
+      </div>
     </div>
   );
 }

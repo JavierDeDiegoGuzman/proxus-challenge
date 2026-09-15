@@ -39,7 +39,28 @@ export type ScaffoldingSignal =
   /** The same tool was called with the same input more than once: likely a loop. */
   | "repeated-tool-call"
   /** The model finished without ever producing assistant text of its own. */
-  | "empty-model-output";
+  | "empty-model-output"
+  /**
+   * The model wrote a tool call (or a skill's instructions) as its answer
+   * instead of calling the tool. The harness refused that text and asked again,
+   * so the student may still have received a good answer, but the run is not a
+   * clean capability result.
+   */
+  | "tool-call-as-text"
+  /**
+   * The harness could not get a usable answer after asking again and showed the
+   * student a fallback message instead of what the model wrote.
+   */
+  | "answer-withheld"
+  /**
+   * The step budget ran out while the model was still calling tools, and the
+   * harness asked it for a final answer with tools disabled. The student got a
+   * real answer, but the run needed the limit to stop.
+   */
+  | "budget-wrap-up";
+
+/** Why the harness refused a candidate answer and asked the model again. */
+export type OutputRejection = "tool-call-as-text" | "empty-model-output";
 
 export type FailureAttribution =
   /** Run completed with no scaffolding signals detected. */
@@ -71,6 +92,8 @@ export interface AgentTrace {
   readonly terminationReason: TerminationReason;
   readonly signals: readonly ScaffoldingSignal[];
   readonly attribution: FailureAttribution;
+  /** Candidate answers the harness refused before settling on the final one. */
+  readonly rejectedOutputs?: readonly OutputRejection[] | undefined;
   /** Ids of materials the agent actually read during the run, for provenance. */
   readonly materialsRead: readonly string[];
 }
@@ -83,8 +106,27 @@ export const deriveSignals = (input: {
   readonly steps: readonly TraceStep[];
   readonly terminationReason: TerminationReason;
   readonly producedModelText: boolean;
+  readonly rejectedOutputs?: readonly OutputRejection[] | undefined;
+  readonly answerWithheld?: boolean | undefined;
+  readonly budgetWrapUp?: boolean | undefined;
 }): readonly ScaffoldingSignal[] => {
   const signals = new Set<ScaffoldingSignal>();
+
+  if (input.budgetWrapUp === true) {
+    signals.add("budget-wrap-up");
+  }
+
+  // The trace used to judge a run only by how it executed: tool failures, step
+  // budget, model errors. A run whose final answer was a tool call written as
+  // text executed perfectly and was recorded as `clean`, which hid the most
+  // visible failure the product had. What the model tried to say counts too.
+  if (input.rejectedOutputs?.includes("tool-call-as-text") === true) {
+    signals.add("tool-call-as-text");
+  }
+
+  if (input.answerWithheld === true) {
+    signals.add("answer-withheld");
+  }
 
   if (input.terminationReason === "max-steps") {
     signals.add("step-budget-exhausted");

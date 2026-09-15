@@ -1,6 +1,7 @@
 import { Console, Data, Effect, Layer, Ref } from "effect";
 import { LanguageModel } from "effect/unstable/ai";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { GeminiModel } from "../../gemini.ts";
 import { AgentSession } from "../../harness/index.ts";
 import { makeAcademicTutorHarness } from "../../academic-tutor.ts";
@@ -401,7 +402,9 @@ const runAll = Effect.gen(function* () {
 
 class ScenariosEvalFailed extends Data.TaggedError("ScenariosEvalFailed")<{}> {}
 
-const REPORT_PATH = ".data/evals/scenarios-report.json";
+// Overridable so the model matrix can keep one report per model instead of
+// every run overwriting the last.
+const REPORT_PATH = process.env["EVAL_REPORT_PATH"] ?? ".data/evals/scenarios-report.json";
 
 export const scenariosEval = runAll.pipe(
   Effect.tap((reports) => Effect.sync(() => {
@@ -414,6 +417,8 @@ export const scenariosEval = runAll.pipe(
       total: reports.length,
       reports
     };
+
+    mkdirSync(dirname(REPORT_PATH), { recursive: true });
 
     writeFileSync(REPORT_PATH, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
     console.log(`\n  ${passedCount}/${reports.length} escenarios correctos`);
