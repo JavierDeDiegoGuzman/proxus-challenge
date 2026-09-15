@@ -10,6 +10,13 @@
     "agent:tutor": "node --env-file=../../.env --import tsx src/domain/agents/academic-tutor.ts",
     "dev": "node --env-file=../../.env --import tsx src/index.ts",
     "eval:tutor:artifact-authoring": "node --env-file=../../.env --import tsx src/domain/agents/academic-tutor/evals/artifact-authoring.eval.ts",
+    "eval:tutor:grounding": "node --env-file=../../.env --import tsx src/domain/agents/academic-tutor/evals/grounding.eval.ts",
+    "eval:tutor:scenarios": "node --env-file=../../.env --import tsx src/domain/agents/academic-tutor/evals/scenarios.eval.ts",
+    "eval:tutor:robustness": "node --env-file=../../.env --import tsx src/domain/agents/academic-tutor/evals/harness-robustness.eval.ts",
+    "eval:matrix": "node --env-file=../../.env scripts/eval-matrix.mjs",
+    "test:unit": "node --import tsx src/domain/agents/harness/cli.test.ts && node --import tsx src/domain/agents/harness/json-payload.test.ts && node --import tsx src/domain/student/profile.test.ts && node --import tsx src/domain/agents/academic-tutor/evals/detectors.test.ts && node --import tsx src/domain/agents/gemini.test.ts && node --import tsx src/domain/agents/harness/session.harness.test.ts && node --import tsx src/domain/feedback/triage.test.ts && node --import tsx src/domain/agents/academic-tutor/tutor-chat-service.test.ts",
+    "feedback:triage": "node --import tsx scripts/feedback-triage.ts",
+    "test:harness": "node --import tsx src/domain/agents/harness/session.harness.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

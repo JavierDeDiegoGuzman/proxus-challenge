@@ -14,10 +14,21 @@ export interface AssistantMessage {
   readonly content: string;
 }
 
+/**
+ * A tool call the model made and the harness executed.
+ *
+ * `id` pairs the call with its result when the history is rendered back to the
+ * model as native tool parts. `signature` is the opaque thought signature some
+ * Gemini models attach to a function call and expect to receive back with it.
+ * Both are optional so histories stored before they existed still load: the
+ * renderer derives an id by position when one is missing.
+ */
 export interface ToolCallMessage {
   readonly role: "tool-call";
   readonly name: string;
   readonly input: unknown;
+  readonly id?: string | undefined;
+  readonly signature?: string | undefined;
 }
 
 export interface ToolResultMessage {
@@ -25,6 +36,7 @@ export interface ToolResultMessage {
   readonly name: string;
   readonly result: unknown;
   readonly isFailure: boolean;
+  readonly id?: string | undefined;
 }
 
 export const AgentMessage = {
@@ -36,15 +48,18 @@ export const AgentMessage = {
     role: "assistant",
     content
   }),
-  toolCall: (name: string, input: unknown): ToolCallMessage => ({
+  toolCall: (name: string, input: unknown, extra: { readonly id?: string | undefined; readonly signature?: string | undefined } = {}): ToolCallMessage => ({
     role: "tool-call",
     name,
-    input
+    input,
+    ...(extra.id === undefined ? {} : { id: extra.id }),
+    ...(extra.signature === undefined ? {} : { signature: extra.signature })
   }),
-  toolResult: (name: string, result: unknown, isFailure: boolean): ToolResultMessage => ({
+  toolResult: (name: string, result: unknown, isFailure: boolean, id?: string): ToolResultMessage => ({
     role: "tool-result",
     name,
     result,
-    isFailure
+    isFailure,
+    ...(id === undefined ? {} : { id })
   })
 };

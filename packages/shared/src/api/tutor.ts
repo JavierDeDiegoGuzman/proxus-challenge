@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup } from "effect/unstable/httpapi";
 import { AgentMessage } from "../schemas/agent-message.ts";
+import { ArtifactSummary } from "../schemas/artifact.ts";
 
 export const TutorChatRequest = Schema.Struct({
   messages: Schema.Array(AgentMessage),
@@ -22,7 +23,16 @@ export const TutorChatStreamEvent = Schema.Union([
     message: AgentMessage
   }),
   Schema.Struct({
-    type: Schema.Literal("done")
+    // An artifact created during this run. Sent beside the conversation, not
+    // inside it: the chat shows a button to open it, and the model never sees
+    // this event, so the id stays out of its context.
+    type: Schema.Literal("artifact"),
+    artifact: ArtifactSummary
+  }),
+  Schema.Struct({
+    type: Schema.Literal("done"),
+    // Lets the client attach feedback to the exact run that produced the answer.
+    traceId: Schema.optional(Schema.String)
   })
 ]);
 export type TutorChatStreamEvent = typeof TutorChatStreamEvent.Type;
