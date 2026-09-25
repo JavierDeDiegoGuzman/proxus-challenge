@@ -5,9 +5,12 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/unstab
 import { HttpApiBuilder, HttpApiScalar } from "effect/unstable/httpapi";
 import { LanguageModel } from "effect/unstable/ai";
 import { ProxusApi, TutorChatRequest, TutorChatStreamEvent } from "@proxus/shared";
-import { GeminiModel } from "../../domain/agents/gemini.ts";
+import { GeminiModel } from "../../infra/agents/gemini-language-model.ts";
 import { TutorChatService, TutorChatServiceLive } from "../../domain/agents/academic-tutor/tutor-chat-service.ts";
+import { TutorOptions } from "../../domain/agents/academic-tutor/tutor-options.ts";
 import { FileArtifactRepository } from "../../infra/artifacts/file-artifact-repository.ts";
+import { FileSessionRepository } from "../../infra/agents/file-session-repository.ts";
+import { FileFolderRepository } from "../../infra/folders/file-folder-repository.ts";
 import { FileMaterialRepository } from "../../infra/materials/file-material-repository.ts";
 import { PopplerPdfService } from "../../infra/materials/poppler-pdf-service.ts";
 import { HttpHandlersLive } from "./handlers.ts";
@@ -50,7 +53,10 @@ const TutorStreamRoute = HttpRouter.add("POST", "/api/tutor/chat/stream", () =>
 const Routes = Layer.mergeAll(ApiRoutes, DocsRoute, TutorStreamRoute);
 
 const DomainLive = Layer.mergeAll(
-  TutorChatServiceLive,
+  TutorChatServiceLive.pipe(Layer.provide(Layer.succeed(TutorOptions, {
+    autoDiagram: process.env.TUTOR_AUTO_DIAGRAM !== "0",
+    autoExplain: process.env.TUTOR_AUTO_EXPLAIN === "1"
+  }))),
   GeminiModel
 );
 
@@ -58,7 +64,9 @@ const InfraLive = Layer.mergeAll(
   FileMaterialRepository.layer(".data/materials/pdfs").pipe(
     Layer.provide(PopplerPdfService.layer)
   ),
-  FileArtifactRepository.layer(".data/artifacts")
+  FileArtifactRepository.layer(".data/artifacts"),
+  FileSessionRepository.layer(".data/agent-sessions"),
+  FileFolderRepository.layer(".data/folders")
 );
 
 export const HttpServerLive = HttpRouter.serve(Routes).pipe(

@@ -6,8 +6,10 @@ El server usa storage local bajo `packages/server/.data`. Esa carpeta está igno
 
 ```txt
 packages/server/.data/
+  folders/
+    <folderId>.json     # carpetas creadas (General es virtual hasta que se renombra)
   agent-sessions/
-    <sessionId>.json
+    <sessionId>.json    # con folderId opcional
   artifacts/
     artifacts/
       <artifactId>.json
@@ -15,7 +17,8 @@ packages/server/.data/
       <attemptId>.json
   materials/
     pdfs/
-      *.pdf
+      <id>.pdf
+      <id>.meta.json      # título, fecha de subida y carpeta (solo para PDFs subidos desde la UI)
 ```
 
 ## Materials
@@ -49,6 +52,8 @@ Kinds:
 - `note`
 - `quiz`
 - `test`
+- `diagram` (sin intentos; sus nodos citan páginas del material de `source`)
+- `explain` (puntos clave con solución oculta; sus intentos guardan la transcripción y la corrección por punto)
 
 Attempts:
 
@@ -93,7 +98,7 @@ No commitees `packages/server/.data`. Si una mejora necesita contenido de ejempl
 1. Añadir fixtures públicos/sintéticos fuera de `.data`, por ejemplo:
 
    ```txt
-   packages/server/fixtures/materials/demo.pdf
+   packages/server/fixtures/materials/demo.pdf        # los evals usan materials/ciclo-del-agua.pdf y materials-timeline/la-bicicleta.pdf, ambos sintéticos
    packages/server/fixtures/artifacts/*.json
    ```
 

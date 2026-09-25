@@ -6,11 +6,14 @@ import {
   SessionRepositorySerializationError,
   SessionRepositoryStorageError,
   type AppendMessagesInput,
+  type ListSessionsInput,
   type MakeSessionInput,
   type SessionRepository as SessionRepositoryType,
   type SessionRepositoryError,
-  type StoredAgentSession
+  type StoredAgentSession,
+  summarizeSession
 } from "../../domain/agents/harness/index.ts";
+import { folderOf } from "../../domain/folders/folder.ts";
 
 const UserMessageSchema = Schema.Struct({
   role: Schema.Literal("user"),
@@ -24,12 +27,15 @@ const AssistantMessageSchema = Schema.Struct({
 
 const ToolCallMessageSchema = Schema.Struct({
   role: Schema.Literal("tool-call"),
+  id: Schema.String,
   name: Schema.String,
-  input: Schema.Unknown
+  input: Schema.Unknown,
+  metadata: Schema.optional(Schema.Record(Schema.String, Schema.Unknown))
 });
 
 const ToolResultMessageSchema = Schema.Struct({
   role: Schema.Literal("tool-result"),
+  id: Schema.String,
   name: Schema.String,
   result: Schema.Unknown,
   isFailure: Schema.Boolean
@@ -46,7 +52,8 @@ const StoredAgentSessionSchema = Schema.Struct({
   id: Schema.String,
   messages: Schema.Array(AgentMessageSchema),
   createdAt: Schema.String,
-  updatedAt: Schema.String
+  updatedAt: Schema.String,
+  folderId: Schema.optional(Schema.String)
 });
 
 const StoredAgentSessionFromJson = Schema.fromJsonString(StoredAgentSessionSchema);
@@ -116,7 +123,8 @@ export const FileSessionRepository = {
         id: input.id,
         messages: [],
         createdAt: now,
-        updatedAt: now
+        updatedAt: now,
+        ...(input.folderId === undefined ? {} : { folderId: input.folderId })
       };
 
       yield* writeSessionFile(session);
@@ -139,10 +147,35 @@ export const FileSessionRepository = {
       yield* writeSessionFile(updatedSession);
     });
 
+    const listSessions = (input: ListSessionsInput = {}) => Effect.gen(function* () {
+      const directoryExists = yield* fs.exists(directory).pipe(Effect.mapError(mapStorageError));
+      if (!directoryExists) {
+        return [];
+      }
+
+      const entries = yield* fs.readDirectory(directory).pipe(Effect.mapError(mapStorageError));
+      const ids = entries
+        .filter((entry) => entry.endsWith(".json"))
+        .map((entry) => decodeURIComponent(entry.slice(0, -".json".length)));
+
+      const sessions = yield* Effect.forEach(ids, (id) => readSessionFile(id), { concurrency: 4 });
+      return sessions
+        .filter((session) => input.folderId === undefined || folderOf(session) === input.folderId)
+        .map(summarizeSession)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    });
+
+    const removeSession = (id: string) => Effect.gen(function* () {
+      yield* readSessionFile(id);
+      yield* fs.remove(pathForSession(id)).pipe(Effect.mapError(mapStorageError));
+    });
+
     return {
       getSession,
       makeSession,
-      appendMessages
+      appendMessages,
+      listSessions,
+      removeSession
     };
   }),
   layer: (directory: string) => Layer.effect(SessionRepository)(FileSessionRepository.make(directory))

@@ -1,5 +1,10 @@
-import { Effect, Schema } from "effect";
+import { Data, Effect, Schema } from "effect";
 import * as AgentCli from "../harness/index.ts";
+import { renderedPagesOf } from "../harness/grounding.ts";
+import { currentFolder, inScope } from "../../folders/folder.ts";
+import type { MaterialRepository } from "../../materials/material.ts";
+import { normalizeDiagramInput, renderDiagramIssues, validateDiagram } from "../../artifacts/diagram.ts";
+import { normalizeExplainInput, renderExplainIssues, validateExplain } from "../../artifacts/explain.ts";
 import {
   Artifact,
   ArtifactAttempt,
@@ -12,6 +17,7 @@ import {
   QuestionNotFound,
   AnswerTypeMismatch,
   SubmitAttemptInput,
+  artifactKinds,
   type ArtifactRepository
 } from "../../artifacts/artifact.ts";
 
@@ -19,6 +25,28 @@ const UnknownFromJson = Schema.fromJsonString(Schema.Unknown);
 const SubmitAttemptInputFromJson = Schema.fromJsonString(SubmitAttemptInput);
 
 const renderArtifact = (artifact: Artifact) => JSON.stringify(artifact, null, 2);
+const renderCreatedArtifact = (artifact: Artifact) => JSON.stringify({
+  created: true,
+  id: artifact.id,
+  kind: artifact.kind,
+  title: artifact.title,
+  ...createdArtifactSize(artifact),
+  note: "The student can open it from the panel. Do not repeat its content in the chat."
+}, null, 2);
+
+const createdArtifactSize = (artifact: Artifact) => {
+  switch (artifact.kind) {
+    case "note":
+      return {};
+    case "quiz":
+    case "test":
+      return { questionCount: artifact.questions.length };
+    case "diagram":
+      return { diagramType: artifact.diagramType, nodeCount: artifact.nodes.length, edgeCount: artifact.edges.length };
+    case "explain":
+      return { keyPointCount: artifact.keyPoints.length };
+  }
+};
 const renderAttempt = (attempt: ArtifactAttempt) => JSON.stringify(attempt, null, 2);
 
 const renderArtifactError = (error: ArtifactNotFound | AttemptNotFound | ArtifactTypeMismatch | QuestionNotFound | AnswerTypeMismatch | ArtifactRepositoryStorageError | ArtifactRepositorySerializationError) => {
@@ -87,7 +115,7 @@ const normalizeQuestion = (question: unknown) =>
 
 const normalizeCreateArtifactInput = (input: unknown) => {
   if (!isRecord(input) || !Array.isArray(input.questions)) {
-    return input;
+    return normalizeExplainInput(normalizeDiagramInput(input));
   }
 
   return {
@@ -103,27 +131,111 @@ const decodeCreateArtifactInput = (json: string) =>
     Effect.mapError((reason) => new ArtifactRepositorySerializationError({ reason }))
   );
 
+/** A diagram the model must fix before it is persisted; the text goes back to the model as the tool result. */
+class DiagramRejected extends Data.TaggedError("DiagramRejected")<{
+  readonly report: string;
+}> {}
+
+/** An explanation objective the model must fix before it is persisted; same round trip as diagrams. */
+class ExplainRejected extends Data.TaggedError("ExplainRejected")<{
+  readonly report: string;
+}> {}
+
+/** Unknown material id, reported as an issue so the model can fix the source. */
+class UnknownMaterial extends Data.TaggedError("UnknownMaterial")<{
+  readonly materialId: string;
+}> {}
+
+/**
+ * What the validators check anchored artifacts against: the material's page
+ * range and the pages rendered in this conversation.
+ */
+const anchoringContext = (input: CreateArtifactInput, materials: MaterialRepository) =>
+  Effect.gen(function* () {
+    const materialId = input.source?.materialId;
+    const pageCount = materialId === undefined
+      ? undefined
+      : yield* materials.get(materialId).pipe(
+          Effect.map((material) => material.pageCount),
+          Effect.catch(() => Effect.succeed(undefined))
+        );
+    if (materialId !== undefined && pageCount === undefined) {
+      return yield* new UnknownMaterial({ materialId });
+    }
+    const renderedPages = materialId === undefined ? undefined : yield* renderedPagesOf(materialId);
+    return { pageCount, renderedPages };
+  });
+
+const unknownMaterialMessage = (materialId: string) => `Material "${materialId}" does not exist. Use the id from \`materials list\`.`;
+
+/**
+ * Diagrams are checked against the material (page range) and the pages read in
+ * this conversation, so a node can only cite what the tutor has actually seen.
+ */
+const checkDiagram = (input: CreateArtifactInput, materials: MaterialRepository): Effect.Effect<CreateArtifactInput, DiagramRejected> =>
+  Effect.gen(function* () {
+    if (input.kind !== "diagram") {
+      return input;
+    }
+
+    const context = yield* anchoringContext(input, materials).pipe(
+      Effect.mapError((error) => new DiagramRejected({
+        report: renderDiagramIssues([{ code: "source-required", message: unknownMaterialMessage(error.materialId) }])
+      }))
+    );
+    const issues = validateDiagram(input, context);
+    if (issues.length > 0) {
+      return yield* new DiagramRejected({ report: renderDiagramIssues(issues) });
+    }
+    return input;
+  });
+
+/**
+ * Explanation objectives follow the same rule: every key point cites pages of
+ * the source that were rendered in this conversation.
+ */
+const checkExplain = (input: CreateArtifactInput, materials: MaterialRepository): Effect.Effect<CreateArtifactInput, ExplainRejected> =>
+  Effect.gen(function* () {
+    if (input.kind !== "explain") {
+      return input;
+    }
+
+    const context = yield* anchoringContext(input, materials).pipe(
+      Effect.mapError((error) => new ExplainRejected({
+        report: renderExplainIssues([{ code: "source-required", message: unknownMaterialMessage(error.materialId) }])
+      }))
+    );
+    const issues = validateExplain(input, context);
+    if (issues.length > 0) {
+      return yield* new ExplainRejected({ report: renderExplainIssues(issues) });
+    }
+    return input;
+  });
+
 const decodeSubmitAttemptInput = (json: string) =>
   Schema.decodeUnknownEffect(SubmitAttemptInputFromJson)(json).pipe(
     Effect.mapError((reason) => new ArtifactRepositorySerializationError({ reason }))
   );
 
-export const makeArtifactCommands = (repository: ArtifactRepository) => {
+export const makeArtifactCommands = (repository: ArtifactRepository, materials: MaterialRepository) => {
   const list = AgentCli.Command.withExamples([
     { command: "artifacts list", description: "List all saved artifacts" },
-    { command: "artifacts list quiz", description: "List quiz artifacts only" }
+    { command: "artifacts list quiz", description: "List quiz artifacts only" },
+    { command: "artifacts list diagram", description: "List diagram artifacts only" }
   ])(
     AgentCli.Command.withDescription("List saved artifacts")(
       AgentCli.Command.exec("list", {
-        kind: AgentCli.Argument.optionalChoice("kind", ["note", "quiz", "test"] as const).pipe(
+        kind: AgentCli.Argument.optionalChoice("kind", artifactKinds).pipe(
           AgentCli.Argument.withDescription("Optional artifact kind filter")
         )
       }, ({ kind }) =>
-        repository.listArtifacts(kind === undefined ? {} : { kind }).pipe(
-          Effect.map((artifacts) => artifacts.length === 0
+        Effect.gen(function* () {
+          const folderId = yield* currentFolder;
+          const artifacts = yield* repository.listArtifacts({ ...(kind === undefined ? {} : { kind }), ...(folderId === undefined ? {} : { folderId }) });
+          return artifacts.length === 0
             ? "No artifacts found."
-            : artifacts.map((artifact) => `- ${artifact.id}: ${artifact.title} (${artifact.kind})`).join("\n")
-          ),
+            : artifacts.map((artifact) => `- ${artifact.id}: ${artifact.title} (${artifact.kind})`).join("\n");
+        }).pipe(
           Effect.catch((error) => Effect.succeed(renderArtifactError(error)))
         )
       )
@@ -137,8 +249,11 @@ export const makeArtifactCommands = (repository: ArtifactRepository) => {
       AgentCli.Command.exec("show", {
         artifactId: AgentCli.Argument.string("artifactId")
       }, ({ artifactId }) =>
-        repository.getArtifact(artifactId).pipe(
-          Effect.map(renderArtifact),
+        Effect.gen(function* () {
+          const artifact = yield* repository.getArtifact(artifactId);
+          const scope = yield* currentFolder;
+          return inScope(scope, artifact) ? renderArtifact(artifact) : `Artifact ${artifactId} is in another folder and is not available in this conversation.`;
+        }).pipe(
           Effect.catch((error) => Effect.succeed(renderArtifactError(error)))
         )
       )
@@ -155,16 +270,22 @@ export const makeArtifactCommands = (repository: ArtifactRepository) => {
       description: "Create a quiz artifact"
     }
   ])(
-    AgentCli.Command.withDescription("Create a note, quiz, or test artifact from JSON")(
+    AgentCli.Command.withDescription("Create a note, quiz, test, diagram, or explanation objective from JSON")(
       AgentCli.Command.exec("create", {
         json: AgentCli.Argument.string("json").pipe(
           AgentCli.Argument.withDescription("CreateArtifactInput JSON")
         )
       }, ({ json }) =>
         decodeCreateArtifactInput(json).pipe(
-          Effect.andThen((input) => repository.createArtifact(input)),
-          Effect.map(renderArtifact),
-          Effect.catch((error) => Effect.succeed(renderArtifactError(error)))
+          Effect.flatMap((input) => checkDiagram(input, materials)),
+          Effect.flatMap((input) => checkExplain(input, materials)),
+          Effect.flatMap((input) => currentFolder.pipe(Effect.flatMap((folderId) => repository.createArtifact(input, folderId === undefined ? {} : { folderId })))),
+          // A compact confirmation: the model already knows the content it sent,
+          // and echoing it back invites repeating it to the student.
+          Effect.map(renderCreatedArtifact),
+          Effect.catch((error) => Effect.succeed(
+            error._tag === "DiagramRejected" || error._tag === "ExplainRejected" ? error.report : renderArtifactError(error)
+          ))
         )
       )
     )
@@ -228,6 +349,6 @@ export const makeArtifactCommands = (repository: ArtifactRepository) => {
   );
 
   return AgentCli.Command.group("artifacts", [list, show, create, submit, attempts, grade] as const).pipe(
-    AgentCli.Command.withDescription("Study artifacts: notes, quizzes, tests, and attempts")
+    AgentCli.Command.withDescription("Study artifacts: notes, quizzes, tests, diagrams, and attempts")
   );
 };

@@ -1,268 +1,106 @@
-import { Context, Data, Effect, Number as EffectNumber, Schema } from "effect";
+import { Context, Data, Effect, Number as EffectNumber } from "effect";
+import {
+  type Artifact,
+  type ArtifactAttempt,
+  type ArtifactKind,
+  type AutoQuestionCorrection,
+  type CreateArtifactInput,
+  type ExplainArtifact,
+  type GradedExplainAttempt,
+  type GradedQuizAttempt,
+  type GradedTestAttempt,
+  type ListArtifactsInput,
+  type QuestionCorrection,
+  type QuizAnswer,
+  type QuizArtifact,
+  type QuizQuestion,
+  type SubmitAttemptInput,
+  type TestAnswer,
+  type TestArtifact,
+  type TestQuestion,
+  type UngradedExplainAttempt,
+  type UngradedQuizAttempt,
+  type UngradedTestAttempt
+} from "@proxus/shared";
+import { gradeExplain } from "./explain.ts";
 
-export const QuestionOption = Schema.Struct({
-  id: Schema.String,
-  text: Schema.String
-});
-export type QuestionOption = typeof QuestionOption.Type;
-
-export const MultipleChoiceQuestion = Schema.Struct({
-  type: Schema.Literal("multiple-choice"),
-  id: Schema.String,
-  prompt: Schema.String,
-  options: Schema.Array(QuestionOption),
-  correctOptionId: Schema.String,
-  explanation: Schema.String
-});
-export type MultipleChoiceQuestion = typeof MultipleChoiceQuestion.Type;
-
-export const TrueFalseQuestion = Schema.Struct({
-  type: Schema.Literal("true-false"),
-  id: Schema.String,
-  prompt: Schema.String,
-  correctAnswer: Schema.Boolean,
-  explanation: Schema.String
-});
-export type TrueFalseQuestion = typeof TrueFalseQuestion.Type;
-
-export const ShortAnswerQuestion = Schema.Struct({
-  type: Schema.Literal("short-answer"),
-  id: Schema.String,
-  prompt: Schema.String,
-  expectedAnswer: Schema.String,
-  maxScore: Schema.Number
-});
-export type ShortAnswerQuestion = typeof ShortAnswerQuestion.Type;
-
-export const QuizQuestion = Schema.Union([
-  MultipleChoiceQuestion,
-  TrueFalseQuestion
-]);
-export type QuizQuestion = typeof QuizQuestion.Type;
-
-export const TestQuestion = Schema.Union([
-  MultipleChoiceQuestion,
-  TrueFalseQuestion,
-  ShortAnswerQuestion
-]);
-export type TestQuestion = typeof TestQuestion.Type;
-
-export const NoteArtifact = Schema.Struct({
-  kind: Schema.Literal("note"),
-  id: Schema.String,
-  title: Schema.String,
-  markdown: Schema.String
-});
-export type NoteArtifact = typeof NoteArtifact.Type;
-
-export const QuizArtifact = Schema.Struct({
-  kind: Schema.Literal("quiz"),
-  id: Schema.String,
-  title: Schema.String,
-  questions: Schema.Array(QuizQuestion)
-});
-export type QuizArtifact = typeof QuizArtifact.Type;
-
-export const TestArtifact = Schema.Struct({
-  kind: Schema.Literal("test"),
-  id: Schema.String,
-  title: Schema.String,
-  questions: Schema.Array(TestQuestion)
-});
-export type TestArtifact = typeof TestArtifact.Type;
-
-export const Artifact = Schema.Union([
-  NoteArtifact,
-  QuizArtifact,
-  TestArtifact
-]);
-export type Artifact = typeof Artifact.Type;
-export type ArtifactKind = Artifact["kind"];
-
-export const CreateNoteArtifactInput = Schema.Struct({
-  kind: Schema.Literal("note"),
-  title: Schema.String,
-  markdown: Schema.String
-});
-export type CreateNoteArtifactInput = typeof CreateNoteArtifactInput.Type;
-
-export const CreateQuizArtifactInput = Schema.Struct({
-  kind: Schema.Literal("quiz"),
-  title: Schema.String,
-  questions: Schema.Array(QuizQuestion)
-});
-export type CreateQuizArtifactInput = typeof CreateQuizArtifactInput.Type;
-
-export const CreateTestArtifactInput = Schema.Struct({
-  kind: Schema.Literal("test"),
-  title: Schema.String,
-  questions: Schema.Array(TestQuestion)
-});
-export type CreateTestArtifactInput = typeof CreateTestArtifactInput.Type;
-
-export const CreateArtifactInput = Schema.Union([
+/**
+ * Artifact domain: ports, errors and behaviour (creation, grading).
+ *
+ * The schemas live in `@proxus/shared` (single source for server and web);
+ * they are re-exported here so domain code and its callers keep one import.
+ */
+export {
+  Artifact,
+  ArtifactAttempt,
+  ArtifactAttemptListResponse,
+  ArtifactByKind,
+  ArtifactKind,
+  ArtifactSource,
+  ArtifactSummary,
+  ArtifactView,
+  AutoQuestionCorrection,
+  CreateArtifactInput,
+  CreateArtifactInputByKind,
+  CreateDiagramArtifactInput,
+  CreateExplainArtifactInput,
   CreateNoteArtifactInput,
   CreateQuizArtifactInput,
-  CreateTestArtifactInput
-]);
-export type CreateArtifactInput = typeof CreateArtifactInput.Type;
-
-export const MultipleChoiceAnswer = Schema.Struct({
-  questionType: Schema.Literal("multiple-choice"),
-  questionId: Schema.String,
-  selectedOptionId: Schema.String
-});
-export type MultipleChoiceAnswer = typeof MultipleChoiceAnswer.Type;
-
-export const TrueFalseAnswer = Schema.Struct({
-  questionType: Schema.Literal("true-false"),
-  questionId: Schema.String,
-  answer: Schema.Boolean
-});
-export type TrueFalseAnswer = typeof TrueFalseAnswer.Type;
-
-export const ShortAnswerAnswer = Schema.Struct({
-  questionType: Schema.Literal("short-answer"),
-  questionId: Schema.String,
-  answer: Schema.String
-});
-export type ShortAnswerAnswer = typeof ShortAnswerAnswer.Type;
-
-export const QuizAnswer = Schema.Union([
-  MultipleChoiceAnswer,
-  TrueFalseAnswer
-]);
-export type QuizAnswer = typeof QuizAnswer.Type;
-
-export const TestAnswer = Schema.Union([
-  MultipleChoiceAnswer,
-  TrueFalseAnswer,
-  ShortAnswerAnswer
-]);
-export type TestAnswer = typeof TestAnswer.Type;
-
-export const MultipleChoiceCorrection = Schema.Struct({
-  questionType: Schema.Literal("multiple-choice"),
-  questionId: Schema.String,
-  correct: Schema.Boolean,
-  selectedOptionId: Schema.String,
-  correctOptionId: Schema.String,
-  explanation: Schema.String
-});
-export type MultipleChoiceCorrection = typeof MultipleChoiceCorrection.Type;
-
-export const TrueFalseCorrection = Schema.Struct({
-  questionType: Schema.Literal("true-false"),
-  questionId: Schema.String,
-  correct: Schema.Boolean,
-  answer: Schema.Boolean,
-  correctAnswer: Schema.Boolean,
-  explanation: Schema.String
-});
-export type TrueFalseCorrection = typeof TrueFalseCorrection.Type;
-
-export const ShortAnswerCorrection = Schema.Struct({
-  questionType: Schema.Literal("short-answer"),
-  questionId: Schema.String,
-  score: Schema.Number,
-  maxScore: Schema.Number,
-  feedback: Schema.String
-});
-export type ShortAnswerCorrection = typeof ShortAnswerCorrection.Type;
-
-export const AutoQuestionCorrection = Schema.Union([
-  MultipleChoiceCorrection,
-  TrueFalseCorrection
-]);
-export type AutoQuestionCorrection = typeof AutoQuestionCorrection.Type;
-
-export const QuestionCorrection = Schema.Union([
-  MultipleChoiceCorrection,
-  TrueFalseCorrection,
-  ShortAnswerCorrection
-]);
-export type QuestionCorrection = typeof QuestionCorrection.Type;
-
-export const UngradedQuizAttempt = Schema.Struct({
-  artifactKind: Schema.Literal("quiz"),
-  status: Schema.Literal("ungraded"),
-  id: Schema.String,
-  artifactId: Schema.String,
-  answers: Schema.Array(QuizAnswer)
-});
-export type UngradedQuizAttempt = typeof UngradedQuizAttempt.Type;
-
-export const GradedQuizAttempt = Schema.Struct({
-  artifactKind: Schema.Literal("quiz"),
-  status: Schema.Literal("graded"),
-  id: Schema.String,
-  artifactId: Schema.String,
-  answers: Schema.Array(QuizAnswer),
-  score: Schema.Number,
-  maxScore: Schema.Number,
-  summary: Schema.String,
-  corrections: Schema.Array(AutoQuestionCorrection)
-});
-export type GradedQuizAttempt = typeof GradedQuizAttempt.Type;
-
-export const UngradedTestAttempt = Schema.Struct({
-  artifactKind: Schema.Literal("test"),
-  status: Schema.Literal("ungraded"),
-  id: Schema.String,
-  artifactId: Schema.String,
-  answers: Schema.Array(TestAnswer)
-});
-export type UngradedTestAttempt = typeof UngradedTestAttempt.Type;
-
-export const GradedTestAttempt = Schema.Struct({
-  artifactKind: Schema.Literal("test"),
-  status: Schema.Literal("graded"),
-  id: Schema.String,
-  artifactId: Schema.String,
-  answers: Schema.Array(TestAnswer),
-  score: Schema.Number,
-  maxScore: Schema.Number,
-  summary: Schema.String,
-  corrections: Schema.Array(QuestionCorrection)
-});
-export type GradedTestAttempt = typeof GradedTestAttempt.Type;
-
-export const ArtifactAttempt = Schema.Union([
-  UngradedQuizAttempt,
+  CreateTestArtifactInput,
+  DiagramArtifact,
+  DiagramCard,
+  DiagramEdge,
+  DiagramGroup,
+  DiagramNode,
+  DiagramNodeKind,
+  DiagramType,
+  DiagramView,
+  DictationSample,
+  DictationSampleQuality,
+  DictationSamplesResponse,
+  ExplainAnswer,
+  ExplainArtifact,
+  ExplainArtifactView,
+  ExplainInputMode,
+  ExplainKeyPoint,
+  ExplainKeyPointView,
+  GradedExplainAttempt,
   GradedQuizAttempt,
-  UngradedTestAttempt,
-  GradedTestAttempt
-]);
-export type ArtifactAttempt = typeof ArtifactAttempt.Type;
-
-export const SubmitQuizAttemptInput = Schema.Struct({
-  artifactKind: Schema.Literal("quiz"),
-  artifactId: Schema.String,
-  answers: Schema.Array(QuizAnswer)
-});
-export type SubmitQuizAttemptInput = typeof SubmitQuizAttemptInput.Type;
-
-export const SubmitTestAttemptInput = Schema.Struct({
-  artifactKind: Schema.Literal("test"),
-  artifactId: Schema.String,
-  answers: Schema.Array(TestAnswer)
-});
-export type SubmitTestAttemptInput = typeof SubmitTestAttemptInput.Type;
-
-export const SubmitAttemptInput = Schema.Union([
+  GradedTestAttempt,
+  KeyPointCorrection,
+  KeyPointMatch,
+  KeyPointStatus,
+  ListArtifactsInput,
+  MultipleChoiceAnswer,
+  MultipleChoiceCorrection,
+  MultipleChoiceQuestion,
+  NoteArtifact,
+  QuestionCorrection,
+  QuestionOption,
+  QuizAnswer,
+  QuizArtifact,
+  QuizQuestion,
+  ShortAnswerAnswer,
+  ShortAnswerCorrection,
+  ShortAnswerQuestion,
+  SubmitAttemptInput,
+  SubmitExplainAttemptInput,
   SubmitQuizAttemptInput,
-  SubmitTestAttemptInput
-]);
-export type SubmitAttemptInput = typeof SubmitAttemptInput.Type;
-
-export const ListArtifactsInput = Schema.Struct({
-  kind: Schema.optional(Schema.Union([
-    Schema.Literal("note"),
-    Schema.Literal("quiz"),
-    Schema.Literal("test")
-  ]))
-});
-export type ListArtifactsInput = typeof ListArtifactsInput.Type;
+  SubmitTestAttemptInput,
+  TestAnswer,
+  TestArtifact,
+  TestQuestion,
+  TrueFalseAnswer,
+  TrueFalseCorrection,
+  TrueFalseQuestion,
+  UngradedExplainAttempt,
+  UngradedQuizAttempt,
+  UngradedTestAttempt,
+  artifactKinds,
+  diagramLimits,
+  explainLimits,
+  isArtifactKind
+} from "@proxus/shared";
 
 export class ArtifactNotFound extends Data.TaggedError("ArtifactNotFound")<{
   readonly artifactId: string;
@@ -274,7 +112,7 @@ export class AttemptNotFound extends Data.TaggedError("AttemptNotFound")<{
 
 export class ArtifactTypeMismatch extends Data.TaggedError("ArtifactTypeMismatch")<{
   readonly artifactId: string;
-  readonly expected: "quiz" | "test";
+  readonly expected: "quiz" | "test" | "explain";
   readonly actual: ArtifactKind;
 }> {}
 
@@ -306,7 +144,7 @@ export type ArtifactRepositoryError =
   | ArtifactRepositorySerializationError;
 
 export interface ArtifactRepository {
-  readonly createArtifact: (input: CreateArtifactInput) => Effect.Effect<Artifact, ArtifactRepositoryError>;
+  readonly createArtifact: (input: CreateArtifactInput, options?: CreateArtifactOptions) => Effect.Effect<Artifact, ArtifactRepositoryError>;
   readonly saveArtifact: (artifact: Artifact) => Effect.Effect<void, ArtifactRepositoryError>;
   readonly getArtifact: (id: string) => Effect.Effect<Artifact, ArtifactRepositoryError>;
   readonly listArtifacts: (input?: ListArtifactsInput) => Effect.Effect<readonly Artifact[], ArtifactRepositoryError>;
@@ -321,25 +159,39 @@ export const ArtifactRepository = Context.Service<ArtifactRepository>(
   "@proxus/server/artifacts/ArtifactRepository"
 );
 
-export const makeArtifact = (input: CreateArtifactInput): Artifact => {
+export interface CreateArtifactOptions {
+  /** Folder of the conversation creating it; absent means General. */
+  readonly folderId?: string | undefined;
+}
+
+export const makeArtifact = (input: CreateArtifactInput, options: CreateArtifactOptions = {}): Artifact => {
   const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  const folder = options.folderId === undefined ? {} : { folderId: options.folderId };
   switch (input.kind) {
     case "note":
-      return { ...input, id };
+      return { ...input, id, createdAt, ...folder };
     case "quiz":
-      return { ...input, id };
+      return { ...input, id, createdAt, ...folder };
     case "test":
-      return { ...input, id };
+      return { ...input, id, createdAt, ...folder };
+    case "diagram":
+      return { ...input, id, createdAt, ...folder };
+    case "explain":
+      return { ...input, id, createdAt, ...folder };
   }
 };
 
 export const makeUngradedAttempt = (input: SubmitAttemptInput): ArtifactAttempt => {
   const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
   switch (input.artifactKind) {
     case "quiz":
-      return { ...input, id, status: "ungraded" };
+      return { ...input, id, status: "ungraded", createdAt };
     case "test":
-      return { ...input, id, status: "ungraded" };
+      return { ...input, id, status: "ungraded", createdAt };
+    case "explain":
+      return { ...input, id, status: "ungraded", createdAt };
   }
 };
 
@@ -362,8 +214,20 @@ export const gradeAttempt = (
         return Effect.fail(new ArtifactTypeMismatch({ artifactId: artifact.id, expected: "test", actual: artifact.kind }));
       }
       return gradeTestAttempt(artifact, attempt);
+    case "explain":
+      if (artifact.kind !== "explain") {
+        return Effect.fail(new ArtifactTypeMismatch({ artifactId: artifact.id, expected: "explain", actual: artifact.kind }));
+      }
+      return Effect.succeed(gradeExplainAttempt(artifact, attempt));
   }
 };
+
+/** Term coverage per key point; the rules live in `explain.ts`. */
+const gradeExplainAttempt = (artifact: ExplainArtifact, attempt: UngradedExplainAttempt): GradedExplainAttempt => ({
+  ...attempt,
+  status: "graded" as const,
+  ...gradeExplain(artifact, attempt.answer)
+});
 
 const gradeQuizAttempt = (
   artifact: QuizArtifact,

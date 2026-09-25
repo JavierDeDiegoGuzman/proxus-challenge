@@ -1,13 +1,18 @@
 import { Schema } from "effect";
-import { HttpApiEndpoint, HttpApiGroup } from "effect/unstable/httpapi";
-import { Artifact, ArtifactAttempt, ArtifactListResponse, SubmitAttemptInput } from "../schemas/artifact.ts";
+import { HttpApiEndpoint, HttpApiError, HttpApiGroup } from "effect/unstable/httpapi";
+import {
+  ArtifactAttempt,
+  ArtifactAttemptListResponse,
+  ArtifactKind,
+  ArtifactListResponse,
+  ArtifactView,
+  DictationSamplesResponse,
+  SubmitAttemptInput
+} from "../schemas/artifact.ts";
 
 const ArtifactKindQuery = Schema.Struct({
-  kind: Schema.optional(Schema.Union([
-    Schema.Literal("note"),
-    Schema.Literal("quiz"),
-    Schema.Literal("test")
-  ]))
+  kind: Schema.optional(ArtifactKind),
+  folderId: Schema.optional(Schema.String)
 });
 
 export class ArtifactsApi extends HttpApiGroup.make("artifacts")
@@ -16,11 +21,12 @@ export class ArtifactsApi extends HttpApiGroup.make("artifacts")
       query: ArtifactKindQuery,
       success: ArtifactListResponse
     }),
+    // The view keeps an explanation objective's solutions on the server.
     HttpApiEndpoint.get("get", "/:id", {
       params: {
         id: Schema.String
       },
-      success: Artifact
+      success: ArtifactView
     }),
     HttpApiEndpoint.post("submit", "/:id/submit", {
       params: {
@@ -28,6 +34,21 @@ export class ArtifactsApi extends HttpApiGroup.make("artifacts")
       },
       payload: SubmitAttemptInput,
       success: ArtifactAttempt
+    }),
+    HttpApiEndpoint.get("listAttempts", "/:id/attempts", {
+      params: {
+        id: Schema.String
+      },
+      success: ArtifactAttemptListResponse
+    }),
+    // Prototype only: transcripts for the simulated dictation of an explanation
+    // objective. Built from its solutions, so it is not part of the study flow.
+    HttpApiEndpoint.get("dictationSamples", "/:id/dictation-samples", {
+      params: {
+        id: Schema.String
+      },
+      success: DictationSamplesResponse,
+      error: HttpApiError.NotFound
     })
   )
   .prefix("/artifacts")
